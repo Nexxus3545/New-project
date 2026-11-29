@@ -72,13 +72,6 @@ async function main(){
  await call('guest','GET',qrRoute,undefined,401);
  const demoInstructions=await call('patient','GET',qrRoute);
  assert.equal(demoInstructions.status,'demo');assert.ok(!demoInstructions.image);
- if(process.env.MWOS_INSTAPAY_QR_PNG_BASE64 && process.env.MWOS_LOCAL_DEMO!=='1'){
-  await pool.query('UPDATE users SET email=$2 WHERE id=$1',[users.other.id,'synthetic-patient@mwos.example.test']);
-  const payable=await call('other','GET',`/billing/${otherBill.id}/payment-instructions`);
-  assert.equal(payable.status,'available');assert.equal(Number(payable.amount),200);
-  assert.ok(payable.image.startsWith('data:image/png;base64,'));
-  assert.equal((await pool.query('SELECT count(*)::int n FROM billing_payments WHERE bill_id=$1',[otherBill.id])).rows[0].n,0);
- }
  const statusRoute=`/billing/${bill.id}/philhealth-status`;
  await call('admin','PATCH',statusRoute,{status:'processing'},403,false);
  await call('patient','PATCH',statusRoute,{status:'processing'},403);
@@ -129,6 +122,21 @@ async function main(){
  await call('admin','GET','/appointments?limit=0',undefined,400);
  await call('admin','GET','/reports/births/monthly');await call('admin','GET','/reports/dashboard');
  const exported=await call('admin','POST','/admin/clinic-export',{});assert.equal(exported.format,'MWOS-clinic-export');assert.ok(!exported.tables.users);
+ if(process.env.MWOS_INSTAPAY_QR_PNG_BASE64 && process.env.MWOS_LOCAL_DEMO!=='1'){
+  await pool.query('UPDATE users SET email=$2 WHERE id=$1',[users.other.id,'synthetic-patient@mwos.example.test']);
+  const payable=await call('other','GET',`/billing/${otherBill.id}/payment-instructions`);
+  assert.equal(payable.status,'available');assert.equal(Number(payable.amount),200);
+  assert.ok(payable.image.startsWith('data:image/png;base64,'));
+  const window=(await pool.query("INSERT INTO provider_availability(provider_id,service_date,starts_at,ends_at,max_appointments,consultation_mode,fee) VALUES($1,$2,'14:00','15:00',2,'online',200) RETURNING id",[users.admin.id,tomorrow])).rows[0];
+  const online=(await pool.query("INSERT INTO appointments(patient_id,assigned_to,availability_id,scheduled_date,scheduled_time,status,consultation_mode,consultation_fee,billing_id) VALUES($1,$2,$3,$4,'14:00','awaiting_payment','online',200,$5) RETURNING id",[other,users.admin.id,window.id,tomorrow,otherBill.id])).rows[0];
+  const onlineInstructions=await call('other','GET',`/billing/${otherBill.id}/payment-instructions`);
+  assert.equal(onlineInstructions.consultationId,online.id);
+  assert.equal(onlineInstructions.onlineConsultation,true);
+  await call('other','POST',`/scheduling/requests/${online.id}/payment`,{method:'bank_transfer',reference:'SYNTHETIC-QR-TEST'},201);
+  const inReview=await call('other','GET',`/billing/${otherBill.id}/payment-instructions`);
+  assert.equal(inReview.status,'closed');assert.ok(!inReview.image);
+  assert.equal((await pool.query('SELECT count(*)::int n FROM billing_payments WHERE bill_id=$1',[otherBill.id])).rows[0].n,0);
+ }
  console.log(JSON.stringify({result:'passed',checks,database:databaseName}));
  if(process.env.MWOS_KEEP_TEST_SERVER==='1'){
  const target=path.resolve(process.env.MWOS_TEST_FIXTURE || '../../tmp/workflow-browser-fixture.json');fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,JSON.stringify({apiBase:base,database:databaseName,users,patients,tokens,step,password,delivery,baby,bill,appointment}));console.log('Synthetic test server retained on 5002 for browser checks.');return;

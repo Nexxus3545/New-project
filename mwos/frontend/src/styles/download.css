@@ -63,6 +63,9 @@
 .download-setup h2 svg { flex-shrink: 0; }
 .download-setup p { font-size: 14px; line-height: 1.8; color: #67555d; }
 .download-setup .download-setup-browser { margin-top: 12px; font-weight: 700; }
+.download-package { margin: 18px 0; }
+.download-package p { margin-top: 8px; }
+.download-card-bottom > a + a { margin-top: 12px; }
 .download-setup .download-device-note { margin-top: 12px; background: #f5edf0; padding: 10px 14px; border-radius: 8px; font-size: 12px; }
 .download-setup-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 22px; }
 .download-install-button, .download-open-button { display: inline-flex; align-items: center; justify-content: center; gap: 20px; min-height: 46px; border-radius: 8px; padding: 12px 18px; font-weight: 700; font-size: 13px; cursor: pointer; }

@@ -2,9 +2,25 @@ import axios from 'axios'
 import { isDesktopStaffAccount, requireDesktopStaffAccount } from './platformAccess.cjs'
 
 const api = axios.create({
-  baseURL: 'http://localhost:5000/api',
-  timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
+  async adapter(config) {
+    let response
+    try {
+      response = await window.mwosDesktop.request({
+        route: config.url,
+        method: config.method.toUpperCase(),
+        authorization: config.headers.get('Authorization'),
+        data: config.data,
+        query: config.params?.q,
+      })
+    } catch {
+      throw new Error('Could not connect to MWOS. Check your network and try again.')
+    }
+    if (response.status >= 400) {
+      throw Object.assign(new Error(response.data?.message || 'The MWOS request failed.'), { response })
+    }
+    return response
+  },
 })
 
 const DESKTOP_USER_KEY = 'desktop-user'
@@ -15,6 +31,8 @@ const platformEl = document.getElementById('platform')
 const themeBtn = document.getElementById('theme-btn')
 const loginForm = document.getElementById('login-form')
 const loginResult = document.getElementById('login-result')
+const signInBtn = document.getElementById('sign-in')
+const signOutBtn = document.getElementById('sign-out')
 const dashboardBtn = document.getElementById('fetch-dashboard')
 const dashboardOutput = document.getElementById('dashboard-output')
 const saveNoteBtn = document.getElementById('save-note')
@@ -66,7 +84,8 @@ let currentMedicines = []
 let currentPatientProfile = null
 let desktopCart = readStoredCart()
 
-platformEl.textContent = window.mwosDesktop?.platform || 'unknown'
+platformEl.textContent = window.mwosDesktop?.platform === 'win32' ? 'Windows' : window.mwosDesktop?.platform || 'unknown'
+if (window.location?.search === '?mode=demo') platformEl.textContent += ' (local demo)'
 
 function readStoredUser() {
   try {
@@ -121,7 +140,24 @@ function clearDesktopSession() {
 }
 
 function renderMessage(el, message) {
-  el.innerHTML = `<p class="status-text">${message}</p>`
+  el.textContent = message
+}
+
+function escapeHtml(value) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+  return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character])
+}
+
+function mediaSource(value) {
+  if (typeof value !== 'string' || !value) return ''
+  const localDemo = window.location?.search === '?mode=demo'
+  const origin = localDemo ? 'http://127.0.0.1:5000' : 'https://tmc-copino-mwos-api.vercel.app'
+  try {
+    const url = new URL(value, origin)
+    return url.protocol === 'https:' || (localDemo && url.origin === origin) ? escapeHtml(url.href) : ''
+  } catch {
+    return ''
+  }
 }
 
 function formatDate(value) {
@@ -148,6 +184,8 @@ function setWorkspaceChrome() {
   designLanguageText.textContent = 'TMC Copino'
   snapshotSubtitle.textContent = 'Pull staff metrics from the backend API.'
   sessionChip.textContent = currentUser ? `${currentUser.role} session active` : 'Awaiting staff sign-in'
+  loginForm.hidden = Boolean(currentUser)
+  signOutBtn.hidden = !currentUser
   togglePatientPanels(false)
 }
 
@@ -167,14 +205,14 @@ function renderRecommendations(payload) {
   }
 
   recommendationsEl.innerHTML = suggestions.map((item) => `
-    <article class="recommendation-card priority-${item.priority || 'low'}">
+    <article class="recommendation-card priority-${escapeHtml(item.priority || 'low')}">
       <div class="recommendation-head">
-        <span class="mini-label">${String(item.type || 'guide').toUpperCase()}</span>
-        <span class="chip small-chip">${item.priority || 'info'}</span>
+        <span class="mini-label">${escapeHtml(String(item.type || 'guide').toUpperCase())}</span>
+        <span class="chip small-chip">${escapeHtml(item.priority || 'info')}</span>
       </div>
-      <strong>${item.title}</strong>
-      <p>${item.description}</p>
-      ${item.route ? `<span class="route-hint">Suggested screen: ${item.route}</span>` : ''}
+      <strong>${escapeHtml(item.title)}</strong>
+      <p>${escapeHtml(item.description)}</p>
+      ${item.route ? `<span class="route-hint">Suggested screen: ${escapeHtml(item.route)}</span>` : ''}
     </article>
   `).join('')
 }
@@ -188,10 +226,10 @@ function renderSearchResults(results) {
   searchResultsEl.innerHTML = results.map((item) => `
     <article class="search-card">
       <div>
-        <strong>${item.title}</strong>
-        <p>${item.category || item.result_type}</p>
+        <strong>${escapeHtml(item.title)}</strong>
+        <p>${escapeHtml(item.category || item.result_type)}</p>
       </div>
-      <span class="chip small-chip">${item.result_type}</span>
+      <span class="chip small-chip">${escapeHtml(item.result_type)}</span>
     </article>
   `).join('')
 }
@@ -203,10 +241,10 @@ function renderFeed(posts) {
   }
 
   feedListEl.innerHTML = posts.map((post) => {
-    const mediaUrl = post.media_url || post.video_url || ''
-    const poster = post.poster_url || post.thumbnail_url || ''
-    const media = post.media_type === 'image'
-      ? `<img src="${mediaUrl}" alt="${post.title}" />`
+    const mediaUrl = mediaSource(post.media_url || post.video_url)
+    const poster = mediaSource(post.poster_url || post.thumbnail_url)
+    const media = !mediaUrl ? '' : post.media_type === 'image'
+      ? `<img src="${mediaUrl}" alt="${escapeHtml(post.title)}" />`
       : `<video src="${mediaUrl}" ${poster ? `poster="${poster}"` : ''} muted playsinline controls></video>`
 
     return `
@@ -214,12 +252,12 @@ function renderFeed(posts) {
         <div class="feed-media">${media}</div>
         <div class="feed-copy">
           <div class="feed-meta-row">
-            <span class="mini-label">${post.category || 'General'}</span>
-            <span class="chip small-chip">${post.media_type || 'media'}</span>
+            <span class="mini-label">${escapeHtml(post.category || 'General')}</span>
+            <span class="chip small-chip">${escapeHtml(post.media_type || 'media')}</span>
           </div>
-          <strong>${post.title}</strong>
-          <p>${post.description || 'Clinic educational media.'}</p>
-          <span class="route-hint">${post.engagement_views || 0} views</span>
+          <strong>${escapeHtml(post.title)}</strong>
+          <p>${escapeHtml(post.description || 'Clinic educational media.')}</p>
+          <span class="route-hint">${escapeHtml(post.engagement_views || 0)} views</span>
         </div>
       </article>
     `
@@ -528,12 +566,14 @@ function renderPatientEmergency(patient) {
 }
 
 async function loadStaffWorkspace() {
+  const session = currentUser
   togglePatientPanels(false)
   const [dashboardRes, recommendationsRes, feedRes] = await Promise.all([
     api.get('/reports/dashboard'),
     api.get('/ai/recommendations'),
     api.get('/media-feed/posts'),
   ])
+  if (currentUser !== session) return
 
   renderStaffSnapshot(dashboardRes.data.data)
   renderRecommendations(recommendationsRes.data.data)
@@ -614,9 +654,12 @@ themeBtn.addEventListener('click', () => {
 
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault()
+  if (signInBtn.disabled) return
+  signInBtn.disabled = true
 
   const email = document.getElementById('email').value
-  const password = document.getElementById('password').value
+  const passwordInput = document.getElementById('password')
+  const password = passwordInput.value
 
   try {
     const res = await api.post('/auth/login', { email, password })
@@ -625,13 +668,33 @@ loginForm.addEventListener('submit', async (event) => {
     currentUser = user
     persistDesktopUser(user)
     applyToken(accessToken)
+    passwordInput.value = ''
     loginResult.textContent = `Signed in as ${user.firstName} ${user.lastName} (${user.role})`
     setWorkspaceChrome()
     await loadDesktopWorkspace()
   } catch (error) {
-    loginResult.textContent = error.code === 'DESKTOP_STAFF_ONLY' ? error.message : error.response?.data?.message || 'Login failed'
+    loginResult.textContent = error.response?.data?.message || error.message || 'Login failed'
     sessionChip.textContent = currentUser ? `${currentUser.role} session active` : 'Sign in required'
+  } finally {
+    signInBtn.disabled = false
   }
+})
+
+signOutBtn.addEventListener('click', async () => {
+  signInBtn.disabled = true
+  const logout = api.post('/auth/logout')
+  clearDesktopSession()
+  setWorkspaceChrome()
+  renderStaffSnapshot(null)
+  dashboardOutput.textContent = 'Sign in to view clinic metrics.'
+  renderMessage(recommendationsEl, 'Sign in to load care guidance.')
+  renderMessage(feedListEl, 'Sign in to load the media feed.')
+  renderMessage(searchResultsEl, 'Start typing to search.')
+  searchInput.value = ''
+  window.clearTimeout(searchTimer)
+  loginResult.textContent = 'Signed out of MWOS Desktop.'
+  await logout.catch(() => {})
+  signInBtn.disabled = false
 })
 
 dashboardBtn.addEventListener('click', async () => {
@@ -650,13 +713,18 @@ searchInput.addEventListener('input', () => {
     renderMessage(searchResultsEl, 'Start typing to search.')
     return
   }
+  if (!currentUser) {
+    renderMessage(searchResultsEl, 'Sign in to search clinic records.')
+    return
+  }
 
   searchTimer = window.setTimeout(async () => {
+    const session = currentUser
     try {
       const res = await api.get('/ai/search', { params: { q: query } })
-      renderSearchResults(res.data.data || [])
+      if (currentUser === session) renderSearchResults(res.data.data || [])
     } catch (error) {
-      renderMessage(searchResultsEl, error.response?.data?.message || 'Search failed.')
+      if (currentUser === session) renderMessage(searchResultsEl, error.response?.data?.message || 'Search failed.')
     }
   }, 220)
 })
@@ -671,5 +739,4 @@ loadNoteBtn.addEventListener('click', () => {
   offlineResult.textContent = 'Offline note loaded.'
 })
 
-await hydrateDesktopSession()
-await loadDesktopWorkspace()
+const desktopInitialization = hydrateDesktopSession().then(loadDesktopWorkspace)

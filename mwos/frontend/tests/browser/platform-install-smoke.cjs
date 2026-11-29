@@ -45,6 +45,13 @@ async function main() {
       assert.equal(new URL(page.url()).hash, '#' + id);
       assert.deepEqual(await page.locator('.download-platform-card h3').allTextContents(), ['Windows', 'Android']);
       assert.equal(await page.locator('.download-setup-steps li').count(), 3);
+      const packageLink = page.locator('.download-setup').getByRole('link', { name: id === 'android' ? 'Download Android APK' : 'Download Windows installer' });
+      const [download] = await Promise.all([page.waitForEvent('download'), packageLink.click()]);
+      const filename = download.suggestedFilename();
+      assert.ok(filename.startsWith('MWOS-') && filename.endsWith(id === 'android' ? '.apk' : '.exe'));
+      const bytes = fs.readFileSync(await download.path());
+      assert.equal(bytes.subarray(0, 2).toString(), id === 'android' ? 'PK' : 'MZ');
+      assert.deepEqual(bytes, fs.readFileSync(path.resolve(__dirname, '../../public/downloads/packages', filename)));
       await page.getByRole('link', { name: `Open MWOS for ${name}`, exact: true }).click();
       await page.waitForURL('**/login');
     }

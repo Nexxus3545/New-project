@@ -1,5 +1,7 @@
 {
   "headers": [
+    { "source": "/downloads/packages/:name*.apk", "headers": [{ "key": "Content-Type", "value": "application/vnd.android.package-archive" }, { "key": "Content-Disposition", "value": "attachment" }, { "key": "X-Content-Type-Options", "value": "nosniff" }] },
+    { "source": "/downloads/packages/:name*.exe", "headers": [{ "key": "Content-Type", "value": "application/octet-stream" }, { "key": "Content-Disposition", "value": "attachment" }, { "key": "X-Content-Type-Options", "value": "nosniff" }] },
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Service-Worker-Allowed", "value": "/" }] },
     { "source": "/manifest.webmanifest", "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }, { "key": "Cache-Control", "value": "no-cache" }] }
   ],

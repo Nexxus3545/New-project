@@ -58,7 +58,7 @@ export default function DownloadPage() {
           </div>
         </section>
         <section id="platforms" className="download-platform-section" aria-labelledby="platform-title">
-          <div className="download-section-heading"><div><p className="download-eyebrow">FIND YOUR PLATFORM</p><h2 id="platform-title">Install on Windows or Android</h2></div><p>Use the MWOS web app on your device, or open the full portal in your browser.</p></div>
+          <div className="download-section-heading"><div><p className="download-eyebrow">FIND YOUR PLATFORM</p><h2 id="platform-title">Install on Windows or Android</h2></div><p>Choose your device to download MWOS or install the portal from your browser.</p></div>
           <div className="download-platform-grid" aria-label="MWOS device options">
             {platformOptions.map((card) => (
               <article key={card.id} id={card.id} className="download-platform-card" data-selected={platform?.id === card.id}>
@@ -66,7 +66,11 @@ export default function DownloadPage() {
                 <p className="download-eyebrow">{card.type}</p>
                 <h3>{card.name}</h3>
                 <p className="download-card-description">{card.description}</p>
-                <div className="download-card-bottom"><span className="download-release"><i /> Available as a web app</span><Link to={`#${card.id}`} aria-label={`Set up MWOS on ${card.name}`}>Set up on {card.name} <span aria-hidden="true">→</span></Link><Link to="/portal" aria-label={`Open MWOS for ${card.name}`}>Open MWOS <span aria-hidden="true">↗</span></Link></div>
+                <div className="download-card-bottom">
+                  {card.installer && <a href={card.installer.url} download>{card.installer.label} <span aria-hidden="true">↓</span></a>}
+                  <Link to={`#${card.id}`} aria-label={`Set up MWOS on ${card.name}`}>Set up on {card.name} <span aria-hidden="true">→</span></Link>
+                  <Link to="/portal" aria-label={`Open MWOS for ${card.name}`}>Open MWOS <span aria-hidden="true">↗</span></Link>
+                </div>
               </article>
             ))}
           </div>

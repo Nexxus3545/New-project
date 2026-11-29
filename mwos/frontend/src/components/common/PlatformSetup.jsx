@@ -33,7 +33,11 @@ export default function PlatformSetup({ card, focusOnChange }) {
       <span className="download-setup-ready">{installed && sameDevice ? 'Installed on this device' : 'Web app available now'}</span>
       <h2 id="setup-title" ref={heading} tabIndex={-1}><PlatformLogo platform={card.id} /> MWOS for {card.name}</h2>
       <p>Your existing MWOS account opens the same appointments, records, messages, and telehealth, with access based on your role.</p>
-      <p className="download-setup-browser">Use {card.browser}.</p>
+      {card.installer && <div className="download-package">
+        <a className="download-install-button" href={card.installer.url} download>{card.installer.label} <span aria-hidden="true">↓</span></a>
+        <p>{card.installer.instructions}</p>
+      </div>}
+      <p className="download-setup-browser">For the web app, use {card.browser}.</p>
       {!sameDevice && <p className="download-device-note">Viewing {card.name} setup. Open this page on your {card.name} device to install there.</p>}
       <div className="download-setup-actions">
         {sameDevice && canInstall && !installed && <button className="download-install-button" type="button" onClick={install} disabled={busy}>{busy ? 'Opening installer…' : 'Install MWOS'}</button>}
@@ -43,7 +47,7 @@ export default function PlatformSetup({ card, focusOnChange }) {
       <p role="status" className="download-install-notice">{installed && sameDevice ? 'MWOS is installed. Open it from your device’s app icon, or continue here.' : notice}</p>
     </div>
     <div className="download-setup-steps">
-      <h3>{installed && sameDevice ? 'For another device' : 'Install on your device'}</h3>
+      <h3>{installed && sameDevice ? 'For another device' : 'Install the web app from your browser'}</h3>
       <ol>{card.steps.map(step => <li key={step}>{step}</li>)}</ol>
       <p>Install MWOS from your browser and connect to the internet to use your clinic account.</p>
     </div>

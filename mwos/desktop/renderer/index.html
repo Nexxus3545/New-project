@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: http://127.0.0.1:5000; media-src https: http://127.0.0.1:5000; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <title>TMC Copino MWOS Desktop</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -69,16 +70,17 @@
           <form id="login-form" class="stack">
             <label class="field">
               <span>Email</span>
-              <input id="email" placeholder="Email" required />
+              <input id="email" type="email" autocomplete="username" placeholder="Email" required />
             </label>
             <label class="field">
               <span>Password</span>
-              <input id="password" type="password" placeholder="Password" required />
+              <input id="password" type="password" autocomplete="current-password" placeholder="Password" required />
             </label>
-            <button type="submit">Sign in</button>
+            <button id="sign-in" type="submit">Sign in</button>
           </form>
 
           <p id="login-result" class="status-text">Patient accounts use the mobile app or web patient portal.</p>
+          <button id="sign-out" class="secondary-btn" type="button" hidden>Sign out</button>
 
           <div class="quick-grid compact-grid">
             <article class="mini-panel">
@@ -244,6 +246,6 @@
       </main>
     </div>
 
-    <script src="./app.bundle.js" type="module"></script>
+    <script src="./app.bundle.js" defer></script>
   </body>
 </html>
