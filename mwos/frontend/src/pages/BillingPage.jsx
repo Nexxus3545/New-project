@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import PhilHealthStatus from '../components/billing/PhilHealthStatus'
+import ClinicPaymentInstructions from '../components/billing/ClinicPaymentInstructions'
 import { QueryState, WorkflowForm, required } from '../components/common/WorkflowForm'
 import api from '../utils/api'
 import { formatBillAmount, formatBillDate, philHealthStatusLabel, philHealthStatusLabels } from '../utils/billingDisplay'
@@ -176,6 +177,8 @@ export default function BillingPage() {
             <section className="card">
               <h2 className="section-title">Payment history · {detail.data.bill.patient_name}</h2>
               <p className="my-3">Balance {formatBillAmount(detail.data.bill.balance)}</p>
+              {!detail.data.bill.needs_reconciliation && ['pending', 'partial'].includes(detail.data.bill.payment_status) && Number(detail.data.bill.balance) > 0 &&
+                <ClinicPaymentInstructions key={selected.id} billId={selected.id} />}
               <div className="mb-3">
                 <p className="mb-1 text-sm">PhilHealth payment</p>
                 <PhilHealthStatus bill={detail.data.bill} />

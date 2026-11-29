@@ -249,6 +249,7 @@ router.post('/pediatric', authenticate, authorizePermission('clinical:vitals:wri
 
 router.get('/billing', authenticate, authorize('admin','doctor'), billingWorkflow.list);
 router.get('/billing/mine', authorize('patient'), billingWorkflow.listMine);
+router.get('/billing/:id/payment-instructions', authenticate, authorize('patient','admin','doctor'), billingWorkflow.paymentInstructions);
 router.get('/billing/:id', authenticate, authorize('admin','doctor'), billingWorkflow.detail);
 router.post('/billing', authenticate, authorizePermission('finance:billing:write'), billingWorkflow.create);
 router.patch('/billing/:id/pay', authenticate, authorizePermission('finance:billing:write'), billingWorkflow.pay);

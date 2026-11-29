@@ -1,6 +1,7 @@
 import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import PhilHealthStatus from '../../components/billing/PhilHealthStatus'
+import ClinicPaymentInstructions from '../../components/billing/ClinicPaymentInstructions'
 import { QueryState } from '../../components/common/WorkflowForm'
 import { useAuthStore } from '../../store/authStore'
 import api from '../../utils/api'
@@ -41,6 +42,8 @@ export default function PatientBillingPage() {
                 <div><dt className="text-sm">Recorded payments</dt><dd className="font-semibold">{formatBillAmount(bill.paid_amount)}</dd></div>
                 <div><dt className="text-sm">Recorded balance</dt><dd className="font-semibold">{formatBillAmount(bill.balance)}</dd></div>
               </dl>
+              {!bill.needs_reconciliation && ['pending', 'partial'].includes(bill.payment_status) && Number(bill.balance) > 0 &&
+                <ClinicPaymentInstructions billId={bill.id} patient linkToConsultation />}
               <div className="border-t border-slate-200 pt-3 dark:border-slate-700">
                 <p className="mb-1 text-sm font-medium">PhilHealth payment</p>
                 <PhilHealthStatus bill={bill} />

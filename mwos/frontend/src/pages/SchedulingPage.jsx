@@ -5,6 +5,7 @@ import {useAuthStore} from '../store/authStore'
 import api from '../utils/api'
 import {WorkflowForm,WorkflowError,QueryState,required} from '../components/common/WorkflowForm'
 import {awaitingConsultationPayment,consultationHasFutureSlot,getConsultationBillId,isOnlineConsultationBill} from '../utils/consultationBilling'
+import ClinicPaymentInstructions from '../components/billing/ClinicPaymentInstructions'
 
 const dateKey=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Asia/Manila'})
 const labels={scheduled:'Pending approval',awaiting_payment:'Approved · awaiting payment',payment_review:'Payment under verification',confirmed:'Confirmed',completed:'Completed',cancelled:'Cancelled',declined:'Declined',rescheduled:'Alternative schedule proposed'}
@@ -26,6 +27,7 @@ function ConsultationRequest({ request, patient, manager, begin, perform, pendin
   <p className="whitespace-pre-wrap text-sm">{a.notes}</p>
   {a.review_note && <p className="rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800">Clinic note: {a.review_note}</p>}
   {a.payments?.map(payment => <p key={payment.id} className="text-xs text-slate-600 dark:text-slate-300">Payment {payment.status} · {payment.payment_method} · {payment.reference} · {money(payment.amount)}{payment.review_note ? ' · ' + payment.review_note : ''}</p>)}
+  {a.billing_id && a.status === 'awaiting_payment' && consultationHasFutureSlot(a) && <ClinicPaymentInstructions billId={a.billing_id} patient={patient} />}
   <div className="flex flex-wrap gap-2">
    {manager && a.status === 'scheduled' && <button type="button" className="btn-primary" onClick={() => begin('review',a)}>Review request</button>}
    {patient && a.status === 'awaiting_payment' && !expiredPaymentSlot && <button type="button" className="btn-primary" onClick={() => begin('payment',a)}>Submit payment reference</button>}
@@ -61,7 +63,7 @@ export default function SchedulingPage(){
  }else if(form?.kind==='review'){
   title='Review consultation request';path=`/scheduling/requests/${form.row.id}/review`;fields=[required(['action','Decision','select',[['approve','Approve'],['decline','Decline'],['reschedule','Propose another schedule']]]),['note','Reason or proposed alternative date and time','textarea']]
  }else if(form?.kind==='payment'){
-  title='Submit a payment reference';path=`/scheduling/requests/${form.row.id}/payment`;fields=[required(['method','Payment method','select',['cash','bank_transfer','gcash','card','other']]),required(['reference','Receipt / transaction reference'])]
+  title='Submit a payment reference';path=`/scheduling/requests/${form.row.id}/payment`;fields=[required(['method','Payment method','select',[['bank_transfer','Bank transfer / InstaPay QR'],'cash','gcash','card','other']]),required(['reference','Receipt / transaction reference'])]
  }else if(form?.kind==='verify'){
   title='Verify payment against clinic records';path=`/scheduling/requests/${form.row.id}/verify-payment`;fields=[required(['action','Decision','select',[['verify','Verified against actual records'],['reject','Reject / needs correction']]]),['confirmedAgainstRecords','I checked the actual receipt or payment provider record','checkbox'],required(['note','Verification evidence / reason','textarea'])]
  }
@@ -83,7 +85,7 @@ export default function SchedulingPage(){
      {(!form?.row || form.row.id === bill.id) && feedback}
      <section className="card space-y-3" aria-label="Online consultation billing details">
       <p className="text-sm">Bill reference <span className="break-all font-mono">{bill.billing_id}</span></p>
-      <p className="text-sm text-slate-600 dark:text-slate-300">Contact the clinic for payment instructions. A submitted reference needs separate verification.</p>
+      <p className="text-sm text-slate-600 dark:text-slate-300">The clinic verifies submitted references against its payment records.</p>
       <ConsultationRequest request={bill} patient={patient} manager={manager} begin={begin} perform={perform} pending={save.isPending} />
      </section>
     </> : <p className="card" role="status">This consultation bill is unavailable for your account.</p>}
@@ -93,7 +95,7 @@ export default function SchedulingPage(){
 
  return <div className="space-y-5"><header className="page-header"><div><h1 className="page-title">Consultation schedules</h1><p className="page-sub">Choose a reviewed doctor, request a time, and follow approval and payment progress.</p></div>{manager&&<button className="btn-primary" onClick={()=>begin('availability')}>Add availability</button>}</header>
   <nav className="flex flex-wrap gap-3"><Link className="btn-secondary" to={patient?'/my/appointments':'/appointments'}>Visit records</Link><Link className="btn-secondary" to={patient?'/my/telehealth':'/telehealth'}>Open Telehealth</Link></nav>
-  <p className="text-sm text-slate-500">All schedules use Philippine time. Contact the clinic for payment instructions. Entering a reference does not confirm payment; authorized staff must verify it. For emergencies, seek immediate medical assistance.</p>
+  <p className="text-sm text-slate-500">All schedules use Philippine time. Open an approved request to see payment instructions. The clinic verifies submitted references. For emergencies, seek immediate medical assistance.</p>
   {feedback}
   <section className="card space-y-4"><div className="flex flex-wrap items-end gap-3"><label className="text-sm">Date<input className="input mt-1" type="date" value={day} onChange={e=>{if(e.target.value){setDay(e.target.value);setWindow(null)}}}/></label><div className="flex gap-2">{['month','week','day'].map(v=><button key={v} className={view===v?'btn-primary':'btn-secondary'} aria-pressed={view===v} onClick={()=>setView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</div></div>
    <p className="text-sm">{from} — {to} · Select a date to see its available times.</p>

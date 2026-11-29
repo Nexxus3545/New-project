@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import api from '../../utils/api'
 import { awaitingConsultationPayment, canAccessConsultationBilling, consultationBillingLink, consultationHasFutureSlot } from '../../utils/consultationBilling'
 import { QueryState } from '../common/WorkflowForm'
+import ClinicPaymentInstructions from '../billing/ClinicPaymentInstructions'
 
 const feeFormat = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' })
@@ -66,6 +67,7 @@ function BillingRow({ request, patient }) {
       </button>
     </div>
     {showCode ? <BillingCode link={link} id={qrId} /> : null}
+    {!pastSlot && request.status === 'awaiting_payment' && <div className="mt-3"><ClinicPaymentInstructions billId={request.billing_id} patient={patient} linkToConsultation /></div>}
   </article>
 }
 

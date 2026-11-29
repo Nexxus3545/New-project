@@ -66,6 +66,19 @@ async function main(){
  // appear in the API lists that replaced the preparation workflow.
  await pool.query("UPDATE billing SET philhealth_claim_no='LEGACY TEST REF', philhealth_amount=250 WHERE id=$1",[bill.id]);
  const otherBill=await call('admin','POST','/billing',{patientId:other,serviceType:'Second synthetic service',amount:200},201);
+ const qrRoute=`/billing/${bill.id}/payment-instructions`;
+ await call('other','GET',qrRoute,undefined,404);
+ await call('nurse','GET',qrRoute,undefined,403);
+ await call('guest','GET',qrRoute,undefined,401);
+ const demoInstructions=await call('patient','GET',qrRoute);
+ assert.equal(demoInstructions.status,'demo');assert.ok(!demoInstructions.image);
+ if(process.env.MWOS_INSTAPAY_QR_PNG_BASE64 && process.env.MWOS_LOCAL_DEMO!=='1'){
+  await pool.query('UPDATE users SET email=$2 WHERE id=$1',[users.other.id,'synthetic-patient@mwos.example.test']);
+  const payable=await call('other','GET',`/billing/${otherBill.id}/payment-instructions`);
+  assert.equal(payable.status,'available');assert.equal(Number(payable.amount),200);
+  assert.ok(payable.image.startsWith('data:image/png;base64,'));
+  assert.equal((await pool.query('SELECT count(*)::int n FROM billing_payments WHERE bill_id=$1',[otherBill.id])).rows[0].n,0);
+ }
  const statusRoute=`/billing/${bill.id}/philhealth-status`;
  await call('admin','PATCH',statusRoute,{status:'processing'},403,false);
  await call('patient','PATCH',statusRoute,{status:'processing'},403);
