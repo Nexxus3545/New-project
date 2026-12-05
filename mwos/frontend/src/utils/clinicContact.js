@@ -1,5 +1,7 @@
 import { CLINIC_FACEBOOK_PAGE } from './mediaSource.js'
 
+const clinicMapDestination = encodeURIComponent('TMC Copino Birthing Home and Medical Clinic, Purok 1 Gajo, Tiwi, Albay')
+
 // Public details confirmed by the clinic project owner; not notification credentials.
 export const clinicContact = {
   name: 'TMC Copino Birthing Home & Medical Clinic',
@@ -13,5 +15,7 @@ export const clinicContact = {
   ],
   email: 'nexxus1122@gmail.com',
   facebook: CLINIC_FACEBOOK_PAGE,
-  mapSearch: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('TMC Copino Birthing Home and Medical Clinic, Gajo, Tiwi, Albay'),
+  mapSearch: `https://www.google.com/maps/search/?api=1&query=${clinicMapDestination}`,
+  mapDirections: `https://www.google.com/maps/dir/?api=1&destination=${clinicMapDestination}`,
+  mapEmbed: `https://www.google.com/maps?q=${clinicMapDestination}&output=embed`,
 }

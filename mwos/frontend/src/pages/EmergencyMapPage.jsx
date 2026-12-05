@@ -1,6 +1,9 @@
 import { ReferralRecords } from '../components/common/CoordinationWorkflows'
 import EmergencyHotlines from '../components/common/EmergencyHotlines'
+import ClinicRouteMap from '../components/common/ClinicRouteMap'
+import SharedLocationMap from '../components/common/SharedLocationMap'
 import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import api from '../utils/api'
 
@@ -37,7 +40,8 @@ export default function EmergencyMapPage() {
           <h1 className="page-title">Emergency Live Map</h1>
           <p className="page-sub">Active patient GPS shares for clinic, ambulance, and referral coordination.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link className="btn-secondary btn-sm" to="/patient-routing">Patient Routing</Link>
           <span className="badge badge-success">{isFetching ? 'Refreshing...' : 'Refreshes every 10s'}</span>
           <button type="button" className="btn-secondary btn-sm" onClick={() => refetch()}>Refresh now</button>
         </div>
@@ -79,22 +83,18 @@ export default function EmergencyMapPage() {
           </div>
         </section>
 
-        <section className="card overflow-hidden p-0">
-          {!selected ? (
-            <div className="flex min-h-[480px] items-center justify-center p-8 text-center text-sm text-slate-500">Select an active emergency location to view its map. The list updates when a patient starts or stops sharing.</div>
-          ) : (
-            <>
-              <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <h2 className="section-title mb-1">{selected.patientName}</h2>
-                  <p className="text-sm text-slate-500">Coordinates from the patient’s device. Confirm the location and emergency details directly with the patient or companion.</p>
-                </div>
-                <a href={mapLink(selected.latitude, selected.longitude)} target="_blank" rel="noreferrer" className="btn-primary btn-sm justify-center">Open directions</a>
+        {selected ? (
+          <section className="card min-w-0 overflow-hidden p-0">
+            <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 md:flex-row md:items-center md:justify-between">
+              <div>
+                <h2 className="section-title mb-1">{selected.patientName}</h2>
+                <p className="text-sm text-slate-500">Coordinates from the patient’s device. Confirm the location and emergency details directly with the patient or companion.</p>
               </div>
-              <iframe title={`${selected.patientName} live location`} src={embedLink(selected.latitude, selected.longitude)} className="h-[440px] w-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
-            </>
-          )}
-        </section>
+              <a href={mapLink(selected.latitude, selected.longitude)} target="_blank" rel="noreferrer" className="btn-primary btn-sm justify-center">Open directions in Google Maps</a>
+            </div>
+            <SharedLocationMap key={selected.id} title="Shared patient location" src={embedLink(selected.latitude, selected.longitude)} />
+          </section>
+        ) : <ClinicRouteMap />}
       </div>
     </div>
   )

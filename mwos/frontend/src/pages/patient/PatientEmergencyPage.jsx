@@ -7,8 +7,11 @@ import { useAuthStore } from '../../store/authStore'
 import { createTransportSubmission } from '../../utils/transportRequests'
 import TransportRequestReceipt from '../../components/patient/TransportRequestReceipt'
 import EmergencyHotlines from '../../components/common/EmergencyHotlines'
+import ClinicRouteMap from '../../components/common/ClinicRouteMap'
+import SharedLocationMap from '../../components/common/SharedLocationMap'
+import { clinicContact } from '../../utils/clinicContact'
 
-const clinicQuery = 'TMC Copino Birthing Home and Medical Clinic Gajo Tiwi Albay'
+const clinicQuery = `${clinicContact.name}, ${clinicContact.address}`
 const emptyRequestForm = {
   requestType: 'ambulance', pickupLocation: '', landmark: '', symptoms: '',
   destination: 'TMC Copino Clinic', callbackNumber: '', companionNotes: '',
@@ -223,6 +226,7 @@ export default function PatientEmergencyPage() {
           <h1 className="page-title">Emergency Transport</h1>
           <p className="page-sub">Call Tiwi emergency services, open maps, or request transport coordination from the clinic.</p>
         </div>
+        <Link to="/my/patient-routing" className="btn-secondary min-h-11">Patient Routing</Link>
       </div>
 
       <EmergencyHotlines transportFormId="request-transport" />
@@ -292,7 +296,7 @@ export default function PatientEmergencyPage() {
         </div>
 
         <div className="min-w-0 space-y-6">
-          <div className="card overflow-hidden p-0">
+          {activeService.type === 'clinic' ? <ClinicRouteMap /> : <div className="card overflow-hidden p-0">
             <div className="border-b border-slate-200 px-5 py-4">
               <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -302,14 +306,17 @@ export default function PatientEmergencyPage() {
                 <a href={activeService.mapUrl} target="_blank" rel="noreferrer" className="btn-secondary btn-sm">{activeService.cta}</a>
               </div>
             </div>
-            <iframe
+            {activeService.type === 'live-location' ? (
+              <SharedLocationMap src={activeService.embedUrl} title="My shared location" />
+            ) : <iframe
               title={`${activeService.title} map`}
               src={activeService.embedUrl}
               className="h-[360px] w-full border-0"
               loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-            />
-          </div>
+              referrerPolicy="no-referrer"
+              allow="geolocation 'none'"
+            />}
+          </div>}
 
           <form
             id="request-transport"
