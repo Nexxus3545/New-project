@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import api from '../utils/api'
 import { useAuthStore } from '../store/authStore'
 import AppIcon from '../components/common/AppIcon'
+import PatientSearchSelect from '../components/common/PatientSearchSelect'
 import { AssistantPanel, MWOS_SUPPORT_NAME } from '../components/communication/ClinicAssistant'
 
 const MESSAGE_TYPES = [
@@ -405,7 +406,12 @@ export default function MessagesPage() {
                   <div><label className="label">Priority</label><select value={staffThreadForm.priority} onChange={(event) => setStaffThreadForm((current) => ({ ...current, priority: event.target.value }))} className="input">{PRIORITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
                 </div>
                 <div><label className="label">Subject</label><input value={staffThreadForm.title} onChange={(event) => setStaffThreadForm((current) => ({ ...current, title: event.target.value }))} className="input" placeholder="Postnatal follow-up" /></div>
-                <div><label className="label">Related patient</label><select value={staffThreadForm.patientId} onChange={(event) => setStaffThreadForm((current) => ({ ...current, patientId: event.target.value }))} className="input"><option value="">No linked patient</option>{directory.patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.first_name} {patient.last_name}</option>)}</select></div>
+                <PatientSearchSelect
+                  label="Related patient (optional)"
+                  value={staffThreadForm.patientId}
+                  onChange={(patientId) => setStaffThreadForm((current) => ({ ...current, patientId }))}
+                  disabled={createThreadMutation.isPending}
+                />
                 <fieldset><legend className="label">Care-team participants</legend><div className="grid max-h-44 gap-2 overflow-y-auto rounded-2xl border border-slate-200 p-3 dark:border-slate-700">{staffOptions.map((member) => <label key={member.id} className="flex items-center gap-3 rounded-xl px-2 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"><input type="checkbox" checked={staffThreadForm.participantIds.includes(member.id)} onChange={() => toggleParticipant(member.id)} /><span>{member.first_name} {member.last_name} · {roleLabel(member.role)}</span></label>)}</div></fieldset>
                 <div><label className="label">Opening message</label><textarea value={staffThreadForm.initialMessage} onChange={(event) => setStaffThreadForm((current) => ({ ...current, initialMessage: event.target.value }))} className="input min-h-[9rem] resize-y" placeholder="Add the patient context, care update, or handoff details." /></div>
               </>

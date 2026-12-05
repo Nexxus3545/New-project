@@ -31,6 +31,8 @@ async function migratePatientCare(client) {
     await client.query(newbornScreeningSql);
     await client.query(wardOperationsSql);
     await client.query(philhealthPaymentStatusSql);
+    await client.query(fs.readFileSync(path.join(__dirname, '../config/migrations/20261130-patient-routing.sql'), 'utf8'));
+    await client.query(fs.readFileSync(path.join(__dirname, '../config/migrations/20261203-visit-estimates.sql'), 'utf8'));
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');

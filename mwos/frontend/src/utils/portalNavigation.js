@@ -2,6 +2,12 @@ import { canAccessConsultationBilling, getConsultationBillId } from './consultat
 
 const patientDestinations = { appointment: '/my/appointments', team: '/my/doctors', telehealth: '/my/telehealth' }
 const staffRoles = new Set(['admin', 'doctor', 'midwife', 'nurse'])
+const patientIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+export const getStaffPatientRecordId = (search = '') => {
+  const id = new URLSearchParams(search).get('patientRecord')
+  return id && patientIdPattern.test(id) ? id : ''
+}
 
 export const getPortalIntent = (search = '') => {
   const value = new URLSearchParams(search).get('intent')
@@ -16,6 +22,11 @@ export const getPortalDestination = (user, intent = '') => {
 }
 
 export function getPortalDestinationFromSearch(user, search) {
+  const patientId = getStaffPatientRecordId(search)
+  if (patientId) {
+    if (!user) return `/login?patientRecord=${patientId}`
+    if (staffRoles.has(user.role)) return `/patients/${patientId}`
+  }
   const billId = getConsultationBillId(search)
   if (billId) {
     const billQuery = `?consultationBill=${billId}`

@@ -1,7 +1,7 @@
 import AppointmentOverview from '../components/dashboard/AppointmentOverview'
 import BackupControls from '../components/common/BackupControls'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import api from '../utils/api'
@@ -9,6 +9,7 @@ import { uploadResumableFile } from '../utils/chunkedUpload'
 import { useAuthStore } from '../store/authStore'
 import ClinicMediaPlayer from '../components/patient/ClinicMediaPlayer'
 import ClinicControlBoard from '../components/dashboard/ClinicControlBoard'
+import PatientSearchSelect from '../components/common/PatientSearchSelect'
 
 const mediaCategories = ['health-tip', 'nutrition', 'postpartum', 'safety', 'announcement', 'breastfeeding', 'clinic-operation', 'free-checkup', 'tuli', 'live-event', 'event-replay']
 
@@ -67,19 +68,13 @@ const EMPTY_UPLOAD_FORM = {
 
 export default function DashboardPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const [showUpload, setShowUpload] = useState(false)
-  const [searchTerm, setSearchTerm] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [uploadForm, setUploadForm] = useState(EMPTY_UPLOAD_FORM)
   const [uploadError, setUploadError] = useState('')
   const [uploadTransfer, setUploadTransfer] = useState({ progress: 0, status: '' })
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState('')
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250)
-    return () => window.clearTimeout(timer)
-  }, [searchTerm])
 
   useEffect(() => {
     if (uploadForm.file) {
@@ -116,12 +111,6 @@ export default function DashboardPage() {
   const { data: pendingDocuments = [] } = useQuery({
     queryKey: ['pending-documents'],
     queryFn: () => api.get('/documents', { params: { status: 'pending' } }).then((response) => response.data.data),
-  })
-
-  const { data: searchResults = [], isFetching: isSearching } = useQuery({
-    queryKey: ['dashboard-search', debouncedSearch],
-    queryFn: () => api.get('/ai/search', { params: { q: debouncedSearch } }).then((response) => response.data.data),
-    enabled: debouncedSearch.length >= 2,
   })
 
   const uploadMutation = useMutation({
@@ -231,22 +220,6 @@ export default function DashboardPage() {
     return items.slice(0, 4)
   }, [pendingDocuments.length, reviewSummary, stats.highRiskPatients, stats.todayAppointments])
 
-  const filteredPatients = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase()
-    if (!term) return recentPatients
-    return recentPatients.filter((patient) => {
-      const haystack = [
-        patient.first_name,
-        patient.last_name,
-        patient.patient_code,
-        patient.birthing_id,
-        patient.phone,
-        patient.city,
-      ].filter(Boolean).join(' ').toLowerCase()
-      return haystack.includes(term)
-    })
-  }, [recentPatients, searchTerm])
-
   if (isLoading) {
     return <div className="flex h-64 items-center justify-center"><div className="loading-spinner h-8 w-8" /></div>
   }
@@ -262,9 +235,8 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="space-y-6"><AppointmentOverview />
-      <div className="grid gap-6 xl:grid-cols-[1.02fr_0.98fr]">
-        <div className="rounded-[32px] border border-white/80 bg-gradient-to-br from-[#fff6fb] via-white to-[#f4efff] p-6 shadow-[0_24px_60px_rgba(214,92,138,0.10)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
+    <div className="space-y-6">
+      <section aria-label="Dashboard summary" className="rounded-[32px] border border-white/80 bg-gradient-to-br from-[#fff6fb] via-white to-[#f4efff] p-6 shadow-[0_24px_60px_rgba(214,92,138,0.10)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div className="max-w-3xl">
               <p className="section-kicker">Maternal control center</p>
@@ -274,6 +246,7 @@ export default function DashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Link to="/ward-display" target="_blank" rel="noopener" className="btn-primary btn-sm">Open ward TV display</Link>
               {canUploadMedia ? <button onClick={() => setShowUpload(true)} className="btn-primary btn-sm">Upload Media</button> : null}
               <button onClick={refetch} className="btn-secondary btn-sm">Refresh</button>
             </div>
@@ -285,13 +258,13 @@ export default function DashboardPage() {
             <StatCard label="Today's appointments" value={stats.todayAppointments ?? upcomingAppointments.length ?? 0} helper="Scheduled clinic visits" tone="lavender" />
             <StatCard label="Open tasks" value={stats.openCareTasks ?? 0} helper="Pending clinical actions" tone="amber" />
           </div>
-        </div>
+      </section>
 
-        <ClinicControlBoard appointments={upcomingAppointments} patients={recentPatients} />
-      </div>
+      <AppointmentOverview />
+      <ClinicControlBoard patients={recentPatients} />
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div className="rounded-[30px] border border-white/80 bg-white/90 p-5 shadow-[0_24px_60px_rgba(15,118,110,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
               <div>
@@ -323,22 +296,17 @@ export default function DashboardPage() {
 
           <div className="rounded-[30px] border border-white/80 bg-white/90 p-5 shadow-[0_24px_60px_rgba(15,118,110,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Recent patients</p>
-                <h3 className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-50">Recent Patients</h3>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  className="input w-full sm:w-72"
-                  placeholder="Search patient, birthing ID, or phone..."
-                  value={searchTerm}
-                  onChange={(event) => setSearchTerm(event.target.value)}
-                />
-                <Link to="/patients" className="btn-primary whitespace-nowrap">Add Patient</Link>
-              </div>
+              <h3 className="text-2xl font-semibold text-slate-900 dark:text-slate-50">Recent Patients</h3>
+              <Link to="/patients" className="btn-primary self-start whitespace-nowrap sm:self-auto">Patient directory</Link>
+            </div>
+            <div className="mt-4 max-w-xl">
+              <PatientSearchSelect
+                id="dashboard-patient-search"
+                onChange={(patientId) => { if (patientId) navigate(`/patients/${patientId}`) }}
+              />
             </div>
 
-            <div className="mt-4 overflow-hidden rounded-[24px] border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70">
+            <div className="mt-4 overflow-x-auto rounded-[24px] border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70">
               <table className="table">
                 <thead>
                   <tr>
@@ -351,12 +319,12 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredPatients.length === 0 ? (
+                  {recentPatients.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-400">No patients matched your search.</td>
+                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-700 dark:text-slate-300">No recent patient records.</td>
                     </tr>
                   ) : (
-                    filteredPatients.map((patient) => (
+                    recentPatients.map((patient) => (
                       <tr key={patient.id}>
                         <td>
                           <div>
@@ -404,7 +372,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div className="rounded-[30px] border border-white/80 bg-white/90 p-5 shadow-[0_24px_60px_rgba(15,118,110,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
             <div className="flex items-center justify-between">
               <div>
@@ -423,15 +391,15 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-[30px] border border-white/80 bg-white/90 p-5 shadow-[0_24px_60px_rgba(15,118,110,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
+          <section aria-labelledby="dashboard-upcoming-appointments" className="rounded-[30px] border border-white/80 bg-white/90 p-5 shadow-[0_24px_60px_rgba(15,118,110,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Schedule</p>
-                <h3 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-50">Upcoming Appointments</h3>
+                <h3 id="dashboard-upcoming-appointments" className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-50">Upcoming Appointments</h3>
               </div>
               <span className="badge badge-info">{upcomingAppointments.length}</span>
             </div>
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 max-h-[28rem] space-y-3 overflow-y-auto" tabIndex={upcomingAppointments.length > 5 ? 0 : undefined} aria-label="Upcoming appointment list" role="region">
               {upcomingAppointments.length === 0 ? (
                 <p className="text-sm text-slate-400">No upcoming appointments found.</p>
               ) : (
@@ -450,7 +418,7 @@ export default function DashboardPage() {
                 ))
               )}
             </div>
-          </div>
+          </section>
 
           <div className="rounded-[30px] border border-white/80 bg-white/90 p-5 shadow-[0_24px_60px_rgba(15,118,110,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
             <div className="flex items-center justify-between">

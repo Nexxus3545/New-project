@@ -12,11 +12,11 @@ function PatientCheckInRecord({ record, pending, onCheckIn }) {
  return <div>
   <strong>{record.first_name} {record.last_name}</strong>
   <p>{record.patient_code}</p>
-  {archived && <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Archived patient record. An authorized staff member can restore it before check-in so the next visit uses the same clinic history.</p>}
+  {archived && <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Archived patient record. An authorized staff member can restore it before registering a walk-in visit so the next visit uses the same clinic history.</p>}
   <div className="mt-2 flex flex-wrap gap-2">
    <Link className="btn-secondary" to={`/patients/${record.id}`}>Open record</Link>
    {archived ? <Link className="btn-secondary" to="/patients?status=archived" state={{ patientSearch: record.patient_code || record.last_name }}>Find in patient archive</Link> : null}
-   <button type="button" className="btn-primary" disabled={pending || !record.is_active} onClick={onCheckIn}>Check in</button>
+   <button type="button" className="btn-primary" disabled={pending || !record.is_active} onClick={onCheckIn}>Register walk-in</button>
   </div>
  </div>
 }
@@ -59,30 +59,29 @@ export default function PatientFlowPage(){
   save.mutate({
    checkIn: true,
    patientId: checkInRecord.id,
-   note: searchedPatient ? 'Clinic check-in using patient search' : 'Clinic check-in using patient QR',
+   note: searchedPatient ? 'Walk-in registered using patient search' : 'Walk-in registered using patient QR',
   })
  }
  useEffect(()=>{if(!camera)return;let live=true,stream,timer;async function scan(){try{if(!('BarcodeDetector'in window))throw Error('Camera QR scanning is unavailable in this browser. Use the manual scan code or a USB QR scanner.');const detector=new window.BarcodeDetector({formats:['qr_code']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});if(!live){stream.getTracks().forEach(t=>t.stop());return}video.current.srcObject=stream;await video.current.play();async function frame(){if(!live)return;try{const results=await detector.detect(video.current);if(!live)return;if(results[0]){setCode(results[0].rawValue);findFromQr(results[0].rawValue);return}}catch{}timer=setTimeout(frame,350)}frame()}catch(e){if(live){setCameraError(e.message);setCamera(false)}}}scan();return()=>{live=false;clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop())}},[camera])
  return <div className="space-y-5">
-  <header><h1 className="page-title">Patient check-in & progress</h1><p className="page-sub">Identify the patient, record service stages, and review the visit history.</p></header>
+  <header><h1 className="page-title">Walk-in & patient progress</h1><p className="page-sub">Identify the patient, record service stages, and review the visit history.</p></header>
   {!patient&&<section className="card space-y-3">
-   <h2 className="section-title">Find a patient for check-in</h2>
-   <PatientSearchSelect id="check-in-patient-search" value={searchedPatient?.id || ''} onChange={selectSearchResult} disabled={save.isPending} />
-   <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
-    <h3 className="font-semibold">Scan patient QR</h3>
+   <h2 className="section-title">Find a walk-in patient</h2>
+   <PatientSearchSelect id="check-in-patient-search" label="Search by name or ID" value={searchedPatient?.id || ''} onChange={selectSearchResult} disabled={save.isPending} />
+   {checkInRecord && <PatientCheckInRecord record={checkInRecord} pending={save.isPending} onCheckIn={checkIn} />}
+   <details className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700" onToggle={event => { if (!event.currentTarget.open) setCamera(false) }}>
+    <summary className="cursor-pointer font-semibold">Scan patient QR</summary>
     <div className="flex flex-wrap gap-2">
      <button type="button" className="btn-secondary" onClick={()=>{setCameraError('');setCamera(v=>!v)}}>{camera?'Stop camera':'Use camera'}</button>
-     <Link className="btn-secondary" to="/patients">Open patient directory</Link>
     </div>
     {camera&&<video className="w-full max-w-md rounded-xl" ref={video} muted playsInline/>}
     {cameraError&&<p role="status">{cameraError}</p>}
     <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();findFromQr(code)}}>
      <label className="flex-1 min-w-48 text-sm">Patient QR / scanner text<input className="input" value={code} onChange={e=>setCode(e.target.value)} required/></label>
-     <button className="btn-primary" disabled={lookup.isPending || save.isPending}>Find patient</button>
+     <button className="btn-primary self-end" disabled={lookup.isPending || save.isPending}>{lookup.isPending ? 'Looking up QR…' : 'Look up QR'}</button>
     </form>
     <WorkflowError error={lookup.error}/>
-   </div>
-   {checkInRecord && <PatientCheckInRecord record={checkInRecord} pending={save.isPending} onCheckIn={checkIn} />}
+   </details>
   </section>}
   <WorkflowError error={save.error}/>
   {selected&&<WorkflowForm title="Update visit progress" fields={[required(['stage','Next service stage','select',stages.map(s=>[s,s.replaceAll('_',' ')])]),required(['note','Progress note','textarea'])]} onSave={save.mutate} pending={save.isPending} error={save.error} onCancel={()=>setSelected(null)}/>}

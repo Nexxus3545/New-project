@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../utils/api'
 import CoverCard from '../components/common/CoverCard'
 import { WorkflowError } from '../components/common/WorkflowForm'
+import { PatientSearchField, usePatientSearchTerm } from '../components/common/PatientSearchSelect'
 import { clinicFacilities } from '../utils/clinicFacilities'
 import PatientCareFields from '../components/patient/PatientCareFields'
 import { hasMaternalCare, genderOptions } from '../utils/patientCare'
@@ -73,12 +74,16 @@ const FORM_STEPS = [
 
 export default function PatientsPage() {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const role = useAuthStore((state) => state.user?.role)
-  const canManageArchive = ['admin', 'doctor', 'midwife'].includes(role)
+  const canManagePatients = ['admin', 'doctor', 'midwife'].includes(role)
   const { state } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const status = ['archived', 'inactive'].includes(searchParams.get('status')) ? 'archived' : 'active'
   const [search, setSearch] = useState(() => typeof state?.patientSearch === 'string' ? state.patientSearch.slice(0, 200) : '')
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const { term, waiting } = usePatientSearchTerm(search)
+  const suggestionsOpen = showSuggestions && Boolean(search.trim())
   const [page, setPage] = useState(1)
   const [filters,setFilters]=useState({pregnancy:'',patient_type:'',sort:'registered',direction:'desc'})
   const [showForm, setShowForm] = useState(false)
@@ -86,11 +91,30 @@ export default function PatientsPage() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
   const [archiveNotice, setArchiveNotice] = useState('')
+  const [registeredPatient, setRegisteredPatient] = useState(null)
+  const dialogRef = useRef(null)
+  const formRef = useRef(null)
+  const formBodyRef = useRef(null)
 
-  const { data, isLoading, isFetching, error } = useQuery({
-    queryKey: ['patients', status, search, page, filters],
-    queryFn: () => api.get('/patients', { params: { search, limit: 50, page, status, ...filters } }).then((r) => r.data),
-    placeholderData: (previousData, previousQuery) => previousQuery?.queryKey[1] === status ? previousData : undefined,
+  useEffect(() => {
+    if (!showForm) return
+    const dialog = dialogRef.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [showForm])
+
+  useEffect(() => {
+    formBodyRef.current?.scrollTo(0, 0)
+  }, [formStep, formError])
+
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ['patients', status, term, page, filters],
+    queryFn: ({ signal }) => api.get('/patients', {
+      params: { search: term, limit: 50, page, status, ...filters },
+      signal,
+    }).then((r) => r.data),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === status && previousQuery?.queryKey[2] === term ? previousData : undefined,
   })
 
   useEffect(() => { setPage(1) }, [status])
@@ -104,7 +128,7 @@ export default function PatientsPage() {
   const archiveMutation = useMutation({
     mutationFn: ({ id, archived }) => api.patch(`/patients/${id}/archive`, { archived }),
     onSuccess: async (_response, { id, archived }) => {
-      setArchiveNotice(archived ? 'Patient moved to the archive. Their clinic history is available for future visits.' : 'Patient record restored. They can now check in for their next visit.')
+      setArchiveNotice(archived ? 'Patient moved to the archive. Their clinic history is available for future visits.' : 'Patient record restored. You can now register their next walk-in visit.')
       await Promise.all([
         ['patients'], ['patient', id], ['patient-summary', id], ['users-admin'], ['patient-flow'],
       ].map((queryKey) => qc.invalidateQueries({ queryKey })))
@@ -132,7 +156,8 @@ export default function PatientsPage() {
 
   const createMutation = useMutation({
     mutationFn: (body) => api.post('/patients', body),
-    onSuccess: () => {
+    onSuccess: ({ data }) => {
+      setRegisteredPatient(data.data)
       qc.invalidateQueries({ queryKey: ['patients'] })
       setShowForm(false)
       setForm(EMPTY_FORM)
@@ -143,6 +168,10 @@ export default function PatientsPage() {
   })
 
   const patients = data?.data || []
+  const changeSearch = (next) => {
+    setSearch(next)
+    setPage(1)
+  }
   const exportPage = () => {
     const cell = value => '"'+String(value??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';
     const rows=[['Patient ID','Full name','Age','Address','Patient type','Pregnancy status','Registered','Last visit','Status'],...patients.map(p=>[p.patient_code,p.first_name+' '+p.last_name,p.age,p.address,p.patient_type,p.pregnancy_status==='active'?'Pregnant':'No active pregnancy',p.created_at,p.last_visit,p.is_active?'Active':'Archived'])];
@@ -164,6 +193,7 @@ export default function PatientsPage() {
   }, [patients, data, search, status])
 
   const openForm = () => {
+    setRegisteredPatient(null)
     setShowForm(true)
     setFormStep(0)
     setFormError('')
@@ -181,43 +211,41 @@ export default function PatientsPage() {
     setForm((current) => ({ ...current, [e.target.name]: e.target.value }))
   }
 
-  const validateStep = () => {
-    if (formStep === 0 && (!form.firstName || !form.lastName || !form.dateOfBirth)) {
+  const validateStep = (step) => {
+    if (step === 0 && (!form.firstName.trim() || !form.lastName.trim() || !form.dateOfBirth)) {
       return 'First name, last name, and date of birth are required'
     }
 
-    if (formStep === 1 && !form.phone && !form.email) {
+    if (step === 1 && !form.phone.trim() && !form.email.trim()) {
       return 'Add at least one contact method so the clinic can reach the patient'
     }
 
     return ''
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const goToStep = (target) => {
+    if (createMutation.isPending) return
+    if (target > formStep && !formRef.current.reportValidity()) return
+    for (let step = 0; step < target; step++) {
+      const message = validateStep(step)
+      if (message) {
+        setFormStep(step)
+        setFormError(message)
+        return
+      }
+    }
     setFormError('')
-
-    const nextError = validateStep()
-    if (nextError) {
-      setFormError(nextError)
-      return
-    }
-
-    if (formStep < FORM_STEPS.length - 1) {
-      setFormStep((current) => current + 1)
-      return
-    }
-
-    createMutation.mutate(form)
+    if (target === FORM_STEPS.length) createMutation.mutate(form)
+    else setFormStep(target)
   }
 
-  const handleBack = () => {
-    setFormError('')
-    setFormStep((current) => Math.max(0, current - 1))
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    goToStep(formStep + 1)
   }
 
   return (
-    <div className="space-y-6"><Link className="btn-secondary" to="/patient-flow">QR check-in & patient progress</Link>
+    <div className="space-y-6"><Link className="btn-secondary" to="/patient-flow">Walk-in & patient progress</Link>
       <div className="grid gap-6 xl:grid-cols-[1.02fr_0.98fr]">
         <div className="rounded-[32px] border border-white/80 bg-gradient-to-br from-[#fff6fb] via-white to-[#f4efff] p-6 shadow-[0_24px_60px_rgba(214,92,138,0.10)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/70">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
@@ -228,9 +256,9 @@ export default function PatientsPage() {
                 Track registrations, review high-risk cases, and open the intake wizard for a cleaner clinic workflow.
               </p>
             </div>
-            <button onClick={openForm} className="btn-primary self-start xl:self-auto">
+            {canManagePatients && <button onClick={openForm} className="btn-primary self-start xl:self-auto">
               + Register Patient
-            </button>
+            </button>}
           </div>
 
           <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -260,15 +288,20 @@ export default function PatientsPage() {
           <button type="button" className={status === 'active' ? 'btn-primary' : 'btn-secondary'} aria-pressed={status === 'active'} onClick={() => changeArchiveView('active')}>Active patients</button>
           <button type="button" className={status === 'archived' ? 'btn-primary' : 'btn-secondary'} aria-pressed={status === 'archived'} onClick={() => changeArchiveView('archived')}>Archived patients</button>
         </div>
-        {status === 'archived' && <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Search and view the original clinic record. Restore it before the patient’s next check-in.</p>}
-        <input
-          type="search"
-          aria-label="Search patients"
-          value={search}
-          maxLength={200}
-          onChange={(e) => { setSearch(e.target.value); setPage(1) }}
-          className="input"
-          placeholder="Patient ID, Birthing ID, or name"
+        {status === 'archived' && <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Search and view the original clinic record. Restore it before registering the patient’s next walk-in visit.</p>}
+        <PatientSearchField
+          id="patient-directory-search"
+          search={search}
+          onSearchChange={changeSearch}
+          onClear={() => changeSearch('')}
+          onSelect={(patient) => navigate(`/patients/${patient.id}`)}
+          open={suggestionsOpen}
+          onOpenChange={setShowSuggestions}
+          results={patients.slice(0, 8)}
+          loading={waiting || isLoading}
+          error={error}
+          onRetry={refetch}
+          truncated={data?.pagination?.total > 8}
         />
       </div>
 
@@ -279,25 +312,28 @@ export default function PatientsPage() {
           ['sort','Sort by',[['registered','Registration'],['name','Name'],['age','Age'],['last_visit','Last visit']]],
           ['direction','Order',[['desc','Descending'],['asc','Ascending']]],
         ].map(([key,label,options])=><label key={key} className="text-sm">{label}<select aria-label={label} className="input" value={filters[key]} onChange={e=>{setFilters(f=>({...f,[key]:e.target.value}));setPage(1)}}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>)}
-        <button className="btn-secondary" disabled={!patients.length||isFetching} onClick={exportPage}>Export this page</button>
+        <button className="btn-secondary" disabled={!patients.length || isFetching || waiting} onClick={exportPage}>Export this page</button>
         <p className="text-xs text-slate-500">Returning means a completed appointment or clinic visit is recorded.</p>
       </div>
-      {error && (
-        <div className="alert-critical">
+      {error && !suggestionsOpen && (
+        <div role="alert" className="alert-critical">
           <span>Failed to load patients</span>
+          <button type="button" className="font-semibold underline" onClick={() => refetch()}>Try again</button>
         </div>
       )}
       {archiveNotice && <p role="status" className="alert-success">{archiveNotice}</p>}
+      {registeredPatient && <p role="status" className="alert-success">Patient registered. <Link className="font-semibold underline" to={`/patients/${registeredPatient.id}`}>{registeredPatient.first_name} {registeredPatient.last_name} · {registeredPatient.patient_code}</Link></p>}
       <WorkflowError error={archiveMutation.error} />
 
-      <div className="table-container">
-        {isLoading ? (
-          <div className="flex justify-center py-12">
-            <div className="loading-spinner w-8 h-8" />
+      {!error && <div className="table-container">
+        {isLoading || waiting ? (
+          <div className="flex justify-center gap-3 py-12" role={suggestionsOpen ? undefined : 'status'}>
+            <span className="loading-spinner h-6 w-6" aria-hidden="true" />
+            {search ? 'Searching patient records…' : 'Loading patient records…'}
           </div>
         ) : patients.length === 0 ? (
-          <div className="py-12 text-center text-gray-400">
-            <p>{status === 'archived' ? 'No archived patients match this search' : 'No active patients match this search'}</p>
+          !suggestionsOpen && <div className="py-12 text-center text-slate-700 dark:text-slate-300">
+            <p>{search ? 'No matching patient records.' : (status === 'archived' ? 'No archived patients.' : 'No active patients.')}</p>
           </div>
         ) : (
           <table className="table">
@@ -315,10 +351,10 @@ export default function PatientsPage() {
                 <tr key={patient.id}>
                   <td>
                     <div>
-                      <p className="font-medium text-gray-900">{patient.first_name} {patient.last_name}</p>
-                      <p className="text-xs text-gray-400">{new Date(patient.date_of_birth).toLocaleDateString('en-PH')}</p>
-                      <p className="text-xs text-gray-400">{patient.patient_code || 'Patient code pending'} | {genderOptions.find((option) => option.value === patient.gender)?.label || 'Gender not provided'}</p>
-                      <p className="text-xs text-gray-500">{hasMaternalCare(patient) ? 'Pregnancy / postnatal care' : 'General clinic care'}</p>
+                      <p className="font-semibold text-slate-900 dark:text-slate-50">{patient.first_name} {patient.last_name}</p>
+                      <p className="text-sm text-slate-700 dark:text-slate-300">{new Date(patient.date_of_birth).toLocaleDateString('en-PH')}</p>
+                      <p className="text-sm text-slate-700 dark:text-slate-300">{patient.patient_code || 'Patient code pending'} | {genderOptions.find((option) => option.value === patient.gender)?.label || 'Gender not provided'}</p>
+                      <p className="text-sm text-slate-700 dark:text-slate-300">{hasMaternalCare(patient) ? 'Pregnancy / postnatal care' : 'General clinic care'}</p>
                     </div>
                   </td>
                   <td>{patient.age ?? '—'}</td>
@@ -345,7 +381,7 @@ export default function PatientsPage() {
                   <td>
                     <div className="flex flex-wrap gap-2">
                       <Link to={`/patients/${patient.id}`} className="btn-secondary btn-sm">View</Link>
-                      {canManageArchive && typeof patient.is_active === 'boolean' && (
+                      {canManagePatients && typeof patient.is_active === 'boolean' && (
                         <button type="button" className="btn-secondary btn-sm" disabled={archiveMutation.isPending || isFetching} onClick={() => updateArchiveStatus(patient)}>
                           {patient.is_active ? 'Archive record' : 'Restore record'}
                         </button>
@@ -357,9 +393,9 @@ export default function PatientsPage() {
             </tbody>
           </table>
         )}
-      </div>
+      </div>}
 
-      {data?.pagination && !error && <nav aria-label="Patient list pages" className="flex flex-wrap items-center justify-between gap-3">
+      {data?.pagination && !error && !waiting && <nav aria-label="Patient list pages" className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500" role="status">{isFetching ? 'Updating patients…' : `${data.pagination.total} patient profiles · Page ${page} of ${Math.max(1, data.pagination.pages)}`}</p>
         <div className="flex gap-2">
           <button type="button" className="btn-secondary" disabled={page <= 1 || isFetching} onClick={() => setPage((current) => current - 1)}>Previous page</button>
@@ -368,65 +404,47 @@ export default function PatientsPage() {
       </nav>}
 
       {showForm && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="mx-auto flex h-[92vh] w-full max-w-6xl overflow-hidden rounded-[32px] border border-white/60 bg-white/95 shadow-[0_35px_90px_rgba(15,23,42,0.32)] dark:border-slate-800 dark:bg-slate-950/95">
-            <aside className="hidden w-[300px] flex-col justify-between bg-gradient-to-br from-[#b44b79] via-[#b47ad8] to-[#7c4ddb] p-6 text-white lg:flex">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.3em] text-white/70">Patient registration</p>
-                <h2 className="mt-4 text-3xl font-semibold leading-tight">New patient intake</h2>
-                <p className="mt-3 text-sm leading-7 text-white/80">
-                  Use the guided steps to collect identity, contacts, clinic records, and clinical data in a single flow.
-                </p>
-
-                <div className="mt-6 space-y-3">
-                  {FORM_STEPS.map((item, index) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => setFormStep(index)}
-                      className={`w-full rounded-[22px] border px-4 py-3 text-left transition ${
-                        formStep === index
-                          ? 'border-white/70 bg-white/18 shadow-lg'
-                          : 'border-white/10 bg-white/8 hover:bg-white/12'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">
-                          {index + 1}
-                        </span>
-                        <div>
-                          <p className="text-sm font-semibold">{item.label}</p>
-                          <p className="text-xs text-white/70">{item.description}</p>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-[24px] border border-white/15 bg-white/10 p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/60">Clinic note</p>
-                <p className="mt-2 text-sm leading-7 text-white/85">
-                  The modal validates each step before moving forward so staff can keep the record complete without the screen feeling crowded.
-                </p>
+        <dialog ref={dialogRef} aria-label="Patient registration" className="intake-dialog" onCancel={event => { event.preventDefault(); if (!createMutation.isPending) closeForm() }}>
+          <div className="flex h-full flex-col lg:flex-row">
+            <aside aria-label="Registration steps" className="intake-steps">
+              <h2 className="mb-5 hidden text-2xl font-semibold lg:block">New patient intake</h2>
+              <div className="grid grid-cols-4 gap-1 lg:grid-cols-1 lg:gap-2">
+                {FORM_STEPS.map((item, index) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => goToStep(index)}
+                    disabled={createMutation.isPending}
+                    aria-current={formStep === index ? 'step' : undefined}
+                    className="intake-step"
+                  >
+                    <span className="flex flex-col items-center gap-1 lg:flex-row lg:items-start lg:gap-3">
+                      <span className="intake-step-number">{index + 1}</span>
+                      <span>
+                        <span className="block text-sm font-semibold">{item.label}</span>
+                        <span className="mt-1 hidden text-sm leading-5 lg:block">{item.description}</span>
+                      </span>
+                    </span>
+                  </button>
+                ))}
               </div>
             </aside>
 
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex items-start justify-between border-b border-slate-200/80 px-5 py-5 dark:border-slate-800">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#b44b79]/70 dark:text-[#e8b4d1]/80">Patient intake</p>
+                  <p className="text-sm font-semibold text-[var(--accent-text)]">Patient intake</p>
                   <h2 className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-50">{FORM_STEPS[formStep].title}</h2>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{FORM_STEPS[formStep].description}</p>
                 </div>
-                <button onClick={closeForm} className="btn-ghost rounded-full px-3 py-2">
+                <button onClick={closeForm} disabled={createMutation.isPending} className="btn-ghost rounded-full px-3 py-2">
                   Close
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-                <div className="flex-1 overflow-y-auto px-5 py-5">
-                  {formError ? <div className="alert-critical mb-5 text-sm">{formError}</div> : null}
+              <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+                <div ref={formBodyRef} className="flex-1 overflow-y-auto px-5 py-5">
+                  {formError ? <div role="alert" className="alert-critical mb-5 text-sm">{formError}</div> : null}
 
                   <div className="mb-6">
                     <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">
@@ -449,45 +467,45 @@ export default function PatientsPage() {
                         <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/70">
                           <div className="grid gap-4 md:grid-cols-2">
                             <div>
-                              <label className="label">First Name *</label>
-                              <input name="firstName" value={form.firstName} onChange={handleChange} className="input" required />
+                              <label htmlFor="intake-firstName" className="label">First Name *</label>
+                              <input id="intake-firstName" name="firstName" value={form.firstName} onChange={handleChange} className="input" required />
                             </div>
                             <div>
-                              <label className="label">Middle Name</label>
-                              <input name="middleName" value={form.middleName} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-middleName" className="label">Middle Name</label>
+                              <input id="intake-middleName" name="middleName" value={form.middleName} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Last Name *</label>
-                              <input name="lastName" value={form.lastName} onChange={handleChange} className="input" required />
+                              <label htmlFor="intake-lastName" className="label">Last Name *</label>
+                              <input id="intake-lastName" name="lastName" value={form.lastName} onChange={handleChange} className="input" required />
                             </div>
                             <div>
-                              <label className="label">Suffix</label>
-                              <input name="suffix" value={form.suffix} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-suffix" className="label">Suffix</label>
+                              <input id="intake-suffix" name="suffix" value={form.suffix} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Date of Birth *</label>
-                              <input name="dateOfBirth" type="date" value={form.dateOfBirth} onChange={handleChange} className="input" required />
+                              <label htmlFor="intake-dateOfBirth" className="label">Date of Birth *</label>
+                              <input id="intake-dateOfBirth" name="dateOfBirth" type="date" value={form.dateOfBirth} onChange={handleChange} className="input" required />
                             </div>
                             <PatientCareFields value={form} onChange={(key, value) => setForm((current) => ({ ...current, [key]: value }))} />
                             <div>
-                              <label className="label">Civil Status</label>
-                              <input name="civilStatus" value={form.civilStatus} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-civilStatus" className="label">Civil Status</label>
+                              <input id="intake-civilStatus" name="civilStatus" value={form.civilStatus} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Religion</label>
-                              <input name="religion" value={form.religion} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-religion" className="label">Religion</label>
+                              <input id="intake-religion" name="religion" value={form.religion} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Nationality</label>
-                              <input name="nationality" value={form.nationality} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-nationality" className="label">Nationality</label>
+                              <input id="intake-nationality" name="nationality" value={form.nationality} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Occupation</label>
-                              <input name="occupation" value={form.occupation} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-occupation" className="label">Occupation</label>
+                              <input id="intake-occupation" name="occupation" value={form.occupation} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Place of Birth</label>
-                              <input name="placeOfBirth" value={form.placeOfBirth} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-placeOfBirth" className="label">Place of Birth</label>
+                              <input id="intake-placeOfBirth" name="placeOfBirth" value={form.placeOfBirth} onChange={handleChange} className="input" />
                             </div>
                           </div>
                         </div>
@@ -497,44 +515,44 @@ export default function PatientsPage() {
                         <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/70">
                           <div className="grid gap-4 md:grid-cols-2">
                             <div>
-                              <label className="label">Phone</label>
-                              <input name="phone" value={form.phone} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-phone" className="label">Phone</label>
+                              <input id="intake-phone" name="phone" value={form.phone} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Email</label>
-                              <input name="email" type="email" value={form.email} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-email" className="label">Email</label>
+                              <input id="intake-email" name="email" type="email" value={form.email} onChange={handleChange} className="input" />
                             </div>
                             <div className="md:col-span-2">
-                              <label className="label">Address</label>
-                              <input name="address" value={form.address} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-address" className="label">Address</label>
+                              <input id="intake-address" name="address" value={form.address} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Barangay</label>
-                              <input name="barangay" value={form.barangay} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-barangay" className="label">Barangay</label>
+                              <input id="intake-barangay" name="barangay" value={form.barangay} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">City / Municipality</label>
-                              <input name="city" value={form.city} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-city" className="label">City / Municipality</label>
+                              <input id="intake-city" name="city" value={form.city} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Province</label>
-                              <input name="province" value={form.province} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-province" className="label">Province</label>
+                              <input id="intake-province" name="province" value={form.province} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Postal Code</label>
-                              <input name="postalCode" value={form.postalCode} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-postalCode" className="label">Postal Code</label>
+                              <input id="intake-postalCode" name="postalCode" value={form.postalCode} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Emergency Contact Name</label>
-                              <input name="emergencyContactName" value={form.emergencyContactName} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-emergencyContactName" className="label">Emergency Contact Name</label>
+                              <input id="intake-emergencyContactName" name="emergencyContactName" value={form.emergencyContactName} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Emergency Contact Phone</label>
-                              <input name="emergencyContactPhone" value={form.emergencyContactPhone} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-emergencyContactPhone" className="label">Emergency Contact Phone</label>
+                              <input id="intake-emergencyContactPhone" name="emergencyContactPhone" value={form.emergencyContactPhone} onChange={handleChange} className="input" />
                             </div>
                             <div className="md:col-span-2">
-                              <label className="label">Emergency Contact Relationship</label>
-                              <input name="emergencyContactRelation" value={form.emergencyContactRelation} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-emergencyContactRelation" className="label">Emergency Contact Relationship</label>
+                              <input id="intake-emergencyContactRelation" name="emergencyContactRelation" value={form.emergencyContactRelation} onChange={handleChange} className="input" />
                             </div>
                           </div>
                         </div>
@@ -544,32 +562,32 @@ export default function PatientsPage() {
                         <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/70">
                           <div className="grid gap-4 md:grid-cols-2">
                             <div>
-                              <label className="label">Birthing ID</label>
-                              <input name="birthingId" value={form.birthingId} onChange={handleChange} className="input" placeholder="Leave blank to auto-generate" />
+                              <label htmlFor="intake-birthingId" className="label">Birthing ID</label>
+                              <input id="intake-birthingId" name="birthingId" value={form.birthingId} onChange={handleChange} className="input" placeholder="Leave blank to auto-generate" />
                             </div>
                             <div>
-                              <label className="label">PhilHealth ID</label>
-                              <input name="philhealthId" value={form.philhealthId} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-philhealthId" className="label">PhilHealth ID</label>
+                              <input id="intake-philhealthId" name="philhealthId" value={form.philhealthId} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">PhilHealth Type</label>
-                              <input name="philhealthType" value={form.philhealthType} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-philhealthType" className="label">PhilHealth Type</label>
+                              <input id="intake-philhealthType" name="philhealthType" value={form.philhealthType} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Valid ID Type</label>
-                              <input name="validIdType" value={form.validIdType} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-validIdType" className="label">Valid ID Type</label>
+                              <input id="intake-validIdType" name="validIdType" value={form.validIdType} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Valid ID Number</label>
-                              <input name="validIdNumber" value={form.validIdNumber} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-validIdNumber" className="label">Valid ID Number</label>
+                              <input id="intake-validIdNumber" name="validIdNumber" value={form.validIdNumber} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Pregnancy Booklet Number</label>
-                              <input name="pregnancyBookletNumber" value={form.pregnancyBookletNumber} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-pregnancyBookletNumber" className="label">Pregnancy Booklet Number</label>
+                              <input id="intake-pregnancyBookletNumber" name="pregnancyBookletNumber" value={form.pregnancyBookletNumber} onChange={handleChange} className="input" />
                             </div>
                             <div className="md:col-span-2">
-                              <label className="label">Credential Notes</label>
-                              <textarea name="credentialNotes" value={form.credentialNotes} onChange={handleChange} className="input" rows={3} />
+                              <label htmlFor="intake-credentialNotes" className="label">Credential Notes</label>
+                              <textarea id="intake-credentialNotes" name="credentialNotes" value={form.credentialNotes} onChange={handleChange} className="input" rows={3} />
                             </div>
                           </div>
                         </div>
@@ -579,36 +597,36 @@ export default function PatientsPage() {
                         <div className="rounded-[28px] border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/70">
                           <div className="grid gap-4 md:grid-cols-2">
                             <div>
-                              <label className="label">Blood Type</label>
-                              <input name="bloodType" value={form.bloodType} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-bloodType" className="label">Blood Type</label>
+                              <input id="intake-bloodType" name="bloodType" value={form.bloodType} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Risk Level</label>
-                              <select name="riskLevel" value={form.riskLevel} onChange={handleChange} className="input">
+                              <label htmlFor="intake-riskLevel" className="label">Risk Level</label>
+                              <select id="intake-riskLevel" name="riskLevel" value={form.riskLevel} onChange={handleChange} className="input">
                                 <option value="low">Low</option>
                                 <option value="moderate">Moderate</option>
                                 <option value="high">High</option>
                               </select>
                             </div>
                             <div>
-                              <label className="label">Height (cm)</label>
-                              <input name="biometricHeightCm" type="number" step="0.01" value={form.biometricHeightCm} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-biometricHeightCm" className="label">Height (cm)</label>
+                              <input id="intake-biometricHeightCm" name="biometricHeightCm" type="number" step="0.01" value={form.biometricHeightCm} onChange={handleChange} className="input" />
                             </div>
                             <div>
-                              <label className="label">Weight (kg)</label>
-                              <input name="biometricWeightKg" type="number" step="0.01" value={form.biometricWeightKg} onChange={handleChange} className="input" />
+                              <label htmlFor="intake-biometricWeightKg" className="label">Weight (kg)</label>
+                              <input id="intake-biometricWeightKg" name="biometricWeightKg" type="number" step="0.01" value={form.biometricWeightKg} onChange={handleChange} className="input" />
                             </div>
                             <div className="md:col-span-2">
-                              <label className="label">Known Allergies</label>
-                              <input name="allergies" value={form.allergies} onChange={handleChange} className="input" placeholder="None known" />
+                              <label htmlFor="intake-allergies" className="label">Known Allergies</label>
+                              <input id="intake-allergies" name="allergies" value={form.allergies} onChange={handleChange} className="input" placeholder="None known" />
                             </div>
                             <div className="md:col-span-2">
-                              <label className="label">Existing Conditions</label>
-                              <textarea name="existingConditions" value={form.existingConditions} onChange={handleChange} className="input" rows={2} />
+                              <label htmlFor="intake-existingConditions" className="label">Existing Conditions</label>
+                              <textarea id="intake-existingConditions" name="existingConditions" value={form.existingConditions} onChange={handleChange} className="input" rows={2} />
                             </div>
                             <div className="md:col-span-2">
-                              <label className="label">Current Medications</label>
-                              <textarea name="currentMedications" value={form.currentMedications} onChange={handleChange} className="input" rows={2} />
+                              <label htmlFor="intake-currentMedications" className="label">Current Medications</label>
+                              <textarea id="intake-currentMedications" name="currentMedications" value={form.currentMedications} onChange={handleChange} className="input" rows={2} />
                             </div>
                           </div>
                         </div>
@@ -646,28 +664,22 @@ export default function PatientsPage() {
                         </div>
                       </div>
 
-                      <div className="rounded-[28px] border border-rose-200 bg-rose-50 p-5 text-sm text-rose-950 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-100">
-                        <p className="font-semibold">Why this flow</p>
-                        <p className="mt-2 leading-7">
-                          The guided layout mirrors the patient intake reference and keeps the registration usable on smaller screens.
-                        </p>
-                      </div>
                     </aside>
                   </div>
                 </div>
 
-                <div className="border-t border-slate-200/80 px-5 py-4 dark:border-slate-800">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="border-t border-slate-200/80 px-3 py-3 dark:border-slate-800 sm:px-5 sm:py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={handleBack}
-                      disabled={formStep === 0}
+                      onClick={() => goToStep(formStep - 1)}
+                      disabled={formStep === 0 || createMutation.isPending}
                       className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Back
                     </button>
-                    <div className="flex flex-wrap gap-3">
-                      <button type="button" onClick={closeForm} className="btn-secondary">
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={closeForm} disabled={createMutation.isPending} className="btn-secondary">
                         Cancel
                       </button>
                       <button type="submit" disabled={createMutation.isPending} className="btn-primary">
@@ -679,7 +691,7 @@ export default function PatientsPage() {
               </form>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   )

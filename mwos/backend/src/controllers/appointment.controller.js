@@ -2,7 +2,27 @@ const v = require('../utils/workflowValidation');
 const { query, getClient } = require('../config/database');
 const { APPOINTMENT_TYPES, MATERNAL_APPOINTMENTS } = require('../utils/patientCare');
 const { queueAppointmentNotification, deliverNotification } = require('../utils/notificationEvents');
-const { appointmentStartAt, lockScheduling, assertSchedulingAvailable, sendSchedulingConflict } = require('../utils/teleconsultScheduling');
+const { appointmentDateValue, appointmentStartAt, lockScheduling, assertSchedulingAvailable, sendSchedulingConflict, recordAppointmentTransition } = require('../utils/teleconsultScheduling');
+const { listVisitAvailability, assertVisitAvailable } = require('../utils/visitAvailability');
+
+const getVisitEstimates = async (_req, res, next) => {
+  try {
+    const { rows } = await query('SELECT appointment_type, amount FROM clinic_visit_estimates ORDER BY appointment_type');
+    res.json({ success: true, data: [...rows, { appointment_type: 'delivery', amount: '0.00' }] });
+  } catch (error) { next(error); }
+};
+
+const setVisitEstimate = async (req, res, next) => {
+  try {
+    const type = v.choice(req.params.type, 'check-up type', APPOINTMENT_TYPES.filter(type => type !== 'delivery'));
+    const amount = v.money(req.body.amount, 'Estimated fee') / 100;
+    const { rows } = await query(
+      `INSERT INTO clinic_visit_estimates (appointment_type, amount, updated_by) VALUES ($1,$2,$3)
+       ON CONFLICT (appointment_type) DO UPDATE SET amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+       RETURNING appointment_type, amount`, [type, amount, req.user.id]);
+    res.json({ success: true, data: rows[0] });
+  } catch (error) { next(error); }
+};
 
 const getAll = async (req, res, next) => {
   try {
@@ -81,6 +101,27 @@ const getToday = async (req, res, next) => {
   }
 };
 
+const getProviderAvailability = async (req, res, next) => {
+  try {
+    const date = v.date(req.query.date, 'Appointment date');
+    let patientId = req.query.patientId ? v.uuid(req.query.patientId, 'Patient') : null;
+    if (req.user.role === 'patient') {
+      const own = (await query('SELECT id FROM patients WHERE user_id = $1', [req.user.id])).rows[0];
+      if (!own) return res.json({ success: true, data: [] });
+      if (patientId && patientId !== own.id) v.fail('Select your own patient record.', 403);
+      patientId = own.id;
+    }
+    const excludeAppointmentId = req.query.excludeAppointmentId ? v.uuid(req.query.excludeAppointmentId, 'Appointment') : null;
+    if (excludeAppointmentId) {
+      const existing = (await query('SELECT patient_id FROM appointments WHERE id=$1', [excludeAppointmentId])).rows[0];
+      if (!existing || (patientId && patientId !== existing.patient_id)) v.fail('Appointment not found.', 404);
+      patientId = existing.patient_id;
+    }
+    const data = await listVisitAvailability({ query }, { date, patientId, excludeAppointmentId });
+    res.json({ success: true, data });
+  } catch (error) { next(error); }
+};
+
 const create = async (req, res, next) => {
   let client;
   let committed = false;
@@ -96,7 +137,7 @@ const create = async (req, res, next) => {
     v.uuid(patientId,'Patient'); v.date(scheduledDate,'Appointment date');
     if (typeof scheduledTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(scheduledTime)) v.fail('Select a valid appointment time.');
     if (Date.parse(appointmentStartAt(scheduledDate, scheduledTime)) <= Date.now()) v.fail('Choose a future appointment date and time.');
-    if (assignedTo) {v.uuid(assignedTo,'Provider');const provider=await query("SELECT id FROM users WHERE id=$1 AND is_active=true AND role IN ('admin','doctor','nurse','midwife')",[assignedTo]);if(!provider.rows.length)v.fail('Choose an active clinic provider.');}
+    v.uuid(assignedTo, 'Healthcare provider');
     v.text(notes,'Notes',3000);
     const type = appointmentType || 'consultation';
     if (!APPOINTMENT_TYPES.includes(type)) {
@@ -121,13 +162,20 @@ const create = async (req, res, next) => {
       }
     }
 
-    await assertSchedulingAvailable(client, { clinicianId: assignedTo || null, patientId,
-      startAt: appointmentStartAt(scheduledDate, scheduledTime), durationMinutes: 30 });
+    await assertVisitAvailable(client, { clinicianId: assignedTo, patientId, date: scheduledDate, time: scheduledTime });
 
+    const estimate = type === 'delivery' ? '0.00' : (await client.query(
+      'SELECT amount FROM clinic_visit_estimates WHERE appointment_type=$1', [type])).rows[0]?.amount ?? null;
+    if (Object.hasOwn(req.body, 'expectedEstimate')) {
+      const expected = req.body.expectedEstimate === null ? null : v.money(req.body.expectedEstimate, 'Displayed estimate');
+      if (expected !== (estimate === null ? null : v.money(estimate))) {
+        return res.status(409).json({ success: false, code: 'ESTIMATE_CHANGED', message: 'The clinic updated its estimate. Review the new amount and submit again.' });
+      }
+    }
     const result = await client.query(
-      `INSERT INTO appointments (patient_id, pregnancy_id, assigned_to, appointment_type, scheduled_date, scheduled_time, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [patientId, pregnancyId || null, assignedTo || null, type, scheduledDate, scheduledTime, notes || null, req.user.id]
+      `INSERT INTO appointments (patient_id, pregnancy_id, assigned_to, appointment_type, scheduled_date, scheduled_time, notes, created_by, estimated_visit_fee)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [patientId, pregnancyId || null, assignedTo, type, scheduledDate, scheduledTime, notes || null, req.user.id, estimate]
     );
 
     appointment = result.rows[0];
@@ -152,7 +200,7 @@ const update = async (req, res, next) => {
   let eventId;
   try {
     const { id } = req.params;
-    const { status, notes, scheduledDate, scheduledTime } = req.body;
+    const { status, notes, scheduledDate, scheduledTime, assignedTo } = req.body;
 
     v.uuid(id);
     if(scheduledDate)v.date(scheduledDate,'Appointment date');
@@ -180,15 +228,21 @@ const update = async (req, res, next) => {
     }
 
     const previousAppointment = existing.rows[0];
+    const scheduleChange = scheduledDate || scheduledTime || assignedTo !== undefined;
     if (previousAppointment.availability_id) v.fail('Use the consultation approval and payment workflow to update this appointment.',409);
     if (['completed','cancelled','no_show'].includes(previousAppointment.status)) v.fail('This appointment is closed. Create a new request to book another visit.',409);
-    if (req.user.role === 'patient' && previousAppointment.status === 'confirmed' && (scheduledDate || scheduledTime)) v.fail('Contact the clinic to reschedule a confirmed visit.',409);
-    if ((scheduledDate || scheduledTime) && Date.parse(appointmentStartAt(scheduledDate || previousAppointment.scheduled_date,scheduledTime || previousAppointment.scheduled_time)) <= Date.now()) v.fail('Choose a future appointment date and time.');
+    if (req.user.role === 'patient' && previousAppointment.status === 'confirmed' && scheduleChange) v.fail('Contact the clinic to reschedule a confirmed visit.',409);
+    const date = scheduledDate || previousAppointment.scheduled_date;
+    const time = scheduledTime || previousAppointment.scheduled_time;
+    const clinicianId = assignedTo === undefined ? previousAppointment.assigned_to : assignedTo;
 
-    if (['scheduled', 'confirmed'].includes(status || previousAppointment.status)) {
-      await assertSchedulingAvailable(client, { clinicianId: previousAppointment.assigned_to, patientId: previousAppointment.patient_id,
-        startAt: appointmentStartAt(scheduledDate || previousAppointment.scheduled_date, scheduledTime || previousAppointment.scheduled_time),
-        durationMinutes: 30, excludeAppointmentId: id });
+    if (scheduleChange) {
+      if (!['scheduled', 'confirmed'].includes(status || previousAppointment.status)) v.fail('Reschedule only an open appointment.', 409);
+      await assertVisitAvailable(client, { clinicianId, patientId: previousAppointment.patient_id,
+        date: appointmentDateValue(date), time, excludeAppointmentId: id });
+    } else if (['scheduled', 'confirmed'].includes(status || previousAppointment.status)) {
+      await assertSchedulingAvailable(client, { clinicianId, patientId: previousAppointment.patient_id,
+        startAt: appointmentStartAt(date, time), durationMinutes: 30, excludeAppointmentId: id });
     }
     const result = await client.query(
       `UPDATE appointments SET
@@ -196,16 +250,14 @@ const update = async (req, res, next) => {
         notes = COALESCE($2, notes),
         scheduled_date = COALESCE($3, scheduled_date),
         scheduled_time = COALESCE($4, scheduled_time),
+        assigned_to = COALESCE($6, assigned_to),
         updated_at = NOW()
        WHERE id = $5 RETURNING *`,
-      [status || null, notes || null, scheduledDate || null, scheduledTime || null, id]
+      [status || null, notes || null, scheduledDate || null, scheduledTime || null, id, assignedTo || null]
     );
 
     appointment = result.rows[0];
-    const previous = existing.rows[0];
-    const dateKey = (value) => new Date(value).toISOString().slice(0, 10);
-    const changed = previous.status !== appointment.status || dateKey(previous.scheduled_date) !== dateKey(appointment.scheduled_date)
-      || String(previous.scheduled_time).slice(0, 5) !== String(appointment.scheduled_time).slice(0, 5);
+    const changed = await recordAppointmentTransition(client, req, previousAppointment, appointment);
     if (changed) eventId = await queueAppointmentNotification(client, appointment, req.user.id);
     await client.query('COMMIT');
     committed = true;
@@ -220,4 +272,4 @@ const update = async (req, res, next) => {
   return res.json({ success: true, message: 'Appointment updated', data: appointment, notification });
 };
 
-module.exports = { getAll, getToday, create, update };
+module.exports = { getAll, getToday, create, update, getVisitEstimates, setVisitEstimate, getProviderAvailability };

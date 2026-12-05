@@ -155,18 +155,25 @@ const search = async (req, res, next) => {
       );
       results.push(...records.rows);
     } else {
+      const search = q.replace(/\s+/g, ' ');
+      const patientLike = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+      const patientId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(search) ? search : null;
       const [patients, inventory] = await Promise.all([
         query(
-          `SELECT id, first_name || ' ' || last_name AS title, 'patient' AS category, 'patient' AS result_type
+          `SELECT id, concat_ws(' ', first_name, last_name) AS title,
+                  patient_code, birthing_id, is_active, 'patient' AS category, 'patient' AS result_type
            FROM patients
            WHERE first_name ILIKE $1
               OR last_name ILIKE $1
+              OR concat_ws(' ', first_name, last_name) ILIKE $1
+              OR concat_ws(' ', first_name, NULLIF(BTRIM(middle_name), ''), last_name, NULLIF(BTRIM(suffix), '')) ILIKE $1
               OR COALESCE(patient_code, '') ILIKE $1
               OR COALESCE(birthing_id, '') ILIKE $1
               OR COALESCE(philhealth_id, '') ILIKE $1
-           ORDER BY last_name ASC
+              OR id = $2::uuid
+           ORDER BY last_name, first_name, id
            LIMIT 8`,
-          [like]
+          [patientLike, patientId]
         ),
         query(
           `SELECT id, item_name AS title, category, 'inventory' AS result_type
@@ -178,7 +185,8 @@ const search = async (req, res, next) => {
         ),
       ]);
 
-      results.push(...patients.rows, ...inventory.rows);
+      results.unshift(...patients.rows);
+      results.push(...inventory.rows);
     }
 
     res.json({ success: true, data: results.slice(0, 20) });

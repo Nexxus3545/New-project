@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import api from '../utils/api'
 import { useAuthStore } from '../store/authStore'
+import PatientSearchSelect from '../components/common/PatientSearchSelect'
 
 const THREAD_TYPES = [
   ['care_team', 'Care team'],
@@ -573,7 +574,12 @@ export default function InteractionsPage() {
                   <div><label className="label">Priority</label><select value={staffThreadForm.priority} onChange={(event) => setStaffThreadForm((current) => ({ ...current, priority: event.target.value }))} className="input">{PRIORITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
                 </div>
                 <div><label className="label">Title</label><input value={staffThreadForm.title} onChange={(event) => setStaffThreadForm((current) => ({ ...current, title: event.target.value }))} className="input" placeholder="Ana Gomez postpartum follow-up" /></div>
-                <div><label className="label">Related patient</label><select value={staffThreadForm.patientId} onChange={(event) => setStaffThreadForm((current) => ({ ...current, patientId: event.target.value }))} className="input"><option value="">No linked patient</option>{directory.patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.first_name} {patient.last_name}{patient.city ? ` - ${patient.city}` : ''}</option>)}</select></div>
+                <PatientSearchSelect
+                  label="Related patient (optional)"
+                  value={staffThreadForm.patientId}
+                  onChange={(patientId) => setStaffThreadForm((current) => ({ ...current, patientId }))}
+                  disabled={createThreadMutation.isPending}
+                />
                 <div><label className="label">Participants</label><div className="grid grid-cols-1 gap-2 rounded-3xl border border-gray-200 p-3 dark:border-slate-700">{directory.staff.map((member) => <label key={member.id} className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-gray-50 dark:hover:bg-slate-800"><input type="checkbox" checked={staffThreadForm.participantIds.includes(member.id)} onChange={() => toggleParticipant(member.id)} /><span className="text-sm text-gray-700 dark:text-slate-200">{member.first_name} {member.last_name} - {roleLabel(member.role)}</span></label>)}</div></div>
                 <div><label className="label">Opening message</label><textarea value={staffThreadForm.initialMessage} onChange={(event) => setStaffThreadForm((current) => ({ ...current, initialMessage: event.target.value }))} className="input min-h-[160px] resize-y" placeholder="Share the patient context, concern, or handoff details." /></div>
               </>
@@ -593,7 +599,13 @@ export default function InteractionsPage() {
               <div><label className="label">Priority</label><select value={taskForm.priority} onChange={(event) => setTaskForm((current) => ({ ...current, priority: event.target.value }))} className="input">{PRIORITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div><label className="label">Related patient</label><select value={taskForm.patientId} onChange={(event) => setTaskForm((current) => ({ ...current, patientId: event.target.value }))} className="input"><option value="">No linked patient</option>{directory.patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.first_name} {patient.last_name}</option>)}</select></div>
+              <PatientSearchSelect
+                label="Related patient (optional)"
+                value={taskForm.patientId}
+                selectedPatient={directory.patients.find((patient) => patient.id === taskForm.patientId)}
+                onChange={(patientId) => setTaskForm((current) => ({ ...current, patientId }))}
+                disabled={createTaskMutation.isPending}
+              />
               <div><label className="label">Due date</label><input type="date" value={taskForm.dueDate} onChange={(event) => setTaskForm((current) => ({ ...current, dueDate: event.target.value }))} className="input" /></div>
             </div>
             <div><label className="label">Attach to active thread</label><select value={taskForm.threadId} onChange={(event) => setTaskForm((current) => ({ ...current, threadId: event.target.value }))} className="input"><option value="">Use current thread or none</option>{threads.map((thread) => <option key={thread.id} value={thread.id}>{thread.title}</option>)}</select></div>

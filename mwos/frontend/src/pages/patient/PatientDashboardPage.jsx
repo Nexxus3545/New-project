@@ -108,11 +108,10 @@ export default function PatientDashboardPage() {
           <p className="mt-3 text-lg font-semibold text-gray-900">Visit history</p>
           <p className="mt-2 text-sm text-gray-500">Review saved measurements and care summaries.</p>
         </Link>
-        <Link to="/my/emergency" className="card-hover">
+        <Link to="/my/patient-routing" className="card-hover">
           <AppIcon name="emergency" className="mb-3 h-6 w-6 text-[var(--accent-strong)]" />
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">Emergency</p>
-          <p className="mt-3 text-lg font-semibold text-gray-900">Urgent</p>
-          <p className="mt-2 text-sm text-gray-500">Open support and transport actions.</p>
+          <p className="mt-3 text-lg font-semibold text-gray-900">Patient Routing</p>
+          <p className="mt-2 text-sm text-gray-500">Notify the clinic when you’re on the way.</p>
         </Link>
       </div>
 

@@ -7,6 +7,7 @@ import AppIcon from '../components/common/AppIcon'
 import PlatformLogo from '../components/common/PlatformLogo'
 import ClinicSlideshow from '../components/common/ClinicSlideshow'
 import ClinicContact from '../components/common/ClinicContact'
+import EmergencyHotlines from '../components/common/EmergencyHotlines'
 import { platformOptions } from '../utils/appPlatforms'
 import { clinicContact } from '../utils/clinicContact'
 import { useAuthStore } from '../store/authStore'
@@ -107,13 +108,23 @@ export default function LandingPage() {
           <p className="clinic-hero-description">A little reassurance. A clearer next step. Connect with TMC Copino Birthing Home & Medical Clinic for your pregnancy journey and care after birth.</p>
           <div className="clinic-actions"><Link className="clinic-button" to={bookingPath}>Book an appointment <AppIcon name="calendar" /></Link><a className="clinic-quiet-link" href="#care">Explore maternal care <span aria-hidden="true">&rarr;</span></a></div>
           <p className="clinic-booking-note">Request online. Your visit is confirmed by the clinic.</p>
-          <div className="clinic-hero-location"><AppIcon name="emergency" /><span>Here for your next chapter<strong>Gajo, Tiwi, Albay</strong></span></div>
+          <div className="clinic-hero-location">
+            <AppIcon name="emergency" />
+            <div>
+              <strong className="uppercase">{clinicContact.address}</strong>
+              <div className="clinic-hero-phones">
+                <span>Contact Numbers</span>
+                <ul>{clinicContact.phones.map(({ number, href }) => <li key={number}><a href={href}>{number}</a></li>)}</ul>
+              </div>
+              <a className="clinic-hero-hotlines" href="#emergency-hotlines">Tiwi emergency hotlines <span aria-hidden="true">&rarr;</span></a>
+            </div>
+          </div>
         </div>
         <div className="clinic-hero-visual">
           <span className="clinic-hero-outline" aria-hidden="true" />
           <figure className="clinic-hero-photo"><img src="/clinic/maternal-clinic-exterior.jpg" alt="TMC Copino Birthing Home and Medical Clinic building in Gajo, Tiwi, Albay" width="526" height="701" fetchPriority="high" /><figcaption>Real spaces. Familiar care.</figcaption></figure>
           <div className="clinic-hero-note"><span className="clinic-icon-circle"><AppIcon name="prenatal" /></span><div><strong>A place for your beginning.</strong><span>Maternal care, before and after birth.</span></div></div>
-          <span className="clinic-photo-caption">TMC COPINO / GAJO, TIWI, ALBAY</span>
+          <span className="clinic-photo-caption">TMC COPINO / {clinicContact.address.toUpperCase()}</span>
         </div>
       </section>
 
@@ -140,6 +151,7 @@ export default function LandingPage() {
       </section>
 
       <ClinicContact />
+      <div className="clinic-container clinic-hotlines"><EmergencyHotlines id="emergency-hotlines" /></div>
 
       <section id="your-visit" className="clinic-section clinic-container" aria-labelledby="visit-title">
         <div className="clinic-visit-header"><SectionHeading eyebrow="A simpler way to begin" title="Your next visit, without the guesswork." id="visit-title">A secure account keeps your appointment request linked to the right patient record.</SectionHeading><Link className="clinic-button" to={bookingPath}>Request an appointment <span aria-hidden="true">&rarr;</span></Link></div>
@@ -176,6 +188,6 @@ export default function LandingPage() {
       </section>
     </main>
 
-    <footer className="clinic-footer clinic-container"><div><BrandMark compact sublabel="Birthing home & medical clinic" /><p>Maternal care. Connected with you.</p></div><div><strong>{clinicContact.address}</strong><a href="#contact">Open 24 hours daily. Hours & contact</a><a href={clinicContact.phoneHref}>{clinicContact.phone}</a><a href={`mailto:${clinicContact.email}`}>{clinicContact.email}</a><a href={clinicPage} target="_blank" rel="noopener noreferrer">Clinic Facebook page</a><Link to="/download">Download Center</Link></div><p className="clinic-footer-safety">MWOS is not an emergency response service. For urgent help, contact local emergency services directly. Online appointment and transport requests need clinic confirmation.</p></footer>
+    <footer className="clinic-footer clinic-container"><div><BrandMark compact sublabel="Birthing home & medical clinic" /><p>Maternal care. Connected with you.</p></div><div><strong>{clinicContact.address}</strong><a href="#contact">Open 24 hours daily. Hours & contact</a>{clinicContact.phones.map(({ number, href }) => <a key={number} href={href}>{number}</a>)}<a href={`mailto:${clinicContact.email}`}>{clinicContact.email}</a><a href={clinicPage} target="_blank" rel="noopener noreferrer">Clinic Facebook page</a><Link to="/download">Download Center</Link></div><p className="clinic-footer-safety">For urgent help, call the <a className="underline" href="#emergency-hotlines">Tiwi emergency hotlines</a> directly. Online appointment and transport requests need clinic confirmation.</p></footer>
   </div>
 }

@@ -161,6 +161,12 @@ router.patch('/requirements/submissions/:id/review', authorizePermission('clinic
 
 // ── CONSENT-BASED EMERGENCY LOCATION SHARING ───────────────────────────────────
 router.get('/emergency/location/me', authorize('patient'), emergencyLocationCtrl.getMine);
+const patientRouting = require('../controllers/patientRouting.controller');
+router.get('/patient-routing/mine', authorize('patient'), patientRouting.mine);
+router.post('/patient-routing/mine', authorize('patient'), patientRouting.start);
+router.patch('/patient-routing/mine/:id/cancel', authorize('patient'), patientRouting.cancel);
+router.get('/patient-routing', authorize('admin','doctor','nurse','midwife'), authorizePermission('patients:read'), patientRouting.queue);
+router.patch('/patient-routing/:id/arrive', authorize('admin','doctor','nurse','midwife'), authorizePermission('patients:read'), patientRouting.arrive);
 router.post('/emergency/location', authorize('patient'), emergencyLocationCtrl.shareMine);
 router.delete('/emergency/location', authorize('patient'), emergencyLocationCtrl.stopSharingMine);
 router.get('/emergency/locations', authorize('admin','doctor','midwife','nurse'), emergencyLocationCtrl.listActive);
@@ -213,6 +219,9 @@ router.post('/appointments/:id/remind', authorize('admin','doctor','midwife','nu
 
 router.get('/appointments', authenticate, apptCtrl.getAll);
 router.get('/appointments/today', authenticate, authorize('admin','doctor','midwife','nurse'), apptCtrl.getToday);
+router.get('/appointments/estimates', authenticate, apptCtrl.getVisitEstimates);
+router.get('/appointments/provider-availability', authenticate, apptCtrl.getProviderAvailability);
+router.put('/appointments/estimates/:type', authenticate, authorize('admin'), authorizePermission('finance:billing:write'), apptCtrl.setVisitEstimate);
 router.post('/appointments', authenticate, apptCtrl.create);
 router.patch('/appointments/:id', authenticate, apptCtrl.update);
 
@@ -223,6 +232,7 @@ router.get('/vitals/trend/:pregnancyId', authenticate, ownLinkedRecord('pregnanc
 
 // ── DELIVERIES ────────────────────────────────────────────────
 router.get('/deliveries/ward', authorize(...wardCtrl.WARD_STAFF), authorizePermission('patients:read'), wardCtrl.getWard);
+router.get('/deliveries/ward/display', authorize(...wardCtrl.WARD_STAFF), authorizePermission('patients:read'), wardCtrl.getWardDisplay);
 router.post('/deliveries/ward/tasks', authorize(...wardCtrl.WARD_STAFF), authorizePermission('communication:write'), wardCtrl.createWardTask);
 router.patch('/deliveries/ward/tasks/:id/complete', authorize(...wardCtrl.WARD_STAFF), authorizePermission('communication:write'), wardCtrl.completeWardTask);
 router.patch('/deliveries/:id', authenticate, authorizePermission('clinical:deliveries:write'), deliveryCtrl.update);
@@ -445,7 +455,7 @@ router.post('/notifications', authenticate, authorize('admin','doctor','midwife'
 router.get('/interactions/directory', authenticate, interactionCtrl.getDirectory);
 router.get('/interactions/threads', authenticate, interactionCtrl.getThreads);
 router.post('/interactions/threads', authenticate, interactionCtrl.createThread);
-router.post('/interactions/teleconsults', authenticate, authorize('admin','doctor','midwife','nurse','patient'), interactionCtrl.createTeleconsultSession);
+router.post('/interactions/teleconsults', authenticate, authorize('admin','doctor','midwife','nurse'), interactionCtrl.createTeleconsultSession);
 router.get('/interactions/teleconsults/review', authenticate, authorize('admin'), interactionCtrl.getTeleconsultReview);
 router.get('/interactions/teleconsults/:id/availability', authenticate, authorize('admin'), interactionCtrl.getTeleconsultAvailability);
 router.post('/interactions/teleconsults/:id/accept', authenticate, authorize('admin'), interactionCtrl.acceptTeleconsultSession);

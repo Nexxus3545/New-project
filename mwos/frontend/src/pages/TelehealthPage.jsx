@@ -188,11 +188,12 @@ export default function TelehealthPage() {
           <h1 className="page-title">Telehealth</h1>
           <p className="page-sub">Request, schedule, and follow up on secure consultations without mixing them into regular messages.</p>
         </div>
-        <button type="button" onClick={openRequest} className="btn-primary">Request consultation</button>
+        {patientMode ? <Link className="btn-primary" to="/my/scheduling">Choose a consultation schedule</Link>
+          : <button type="button" onClick={openRequest} className="btn-primary">Request consultation</button>}
       </div>
 
       <div className="alert-warning">
-        <span>Telehealth is not an emergency service. For severe pain, bleeding, breathing difficulty, loss of consciousness, or another emergency, call emergency services or go to the nearest appropriate healthcare facility.</span>
+        <span>For a medical emergency, <a className="font-semibold underline" href="tel:911">call 911</a> or go to the nearest emergency department. <Link className="font-semibold underline" to="/emergency-hotlines">View Tiwi emergency hotlines</Link>.</span>
       </div>
 
       {user?.role === 'admin' ? <div id="telehealth-consultation-review"><ConsultationReview onAccepted={() => {
@@ -246,7 +247,8 @@ export default function TelehealthPage() {
             <div className="flex min-h-[32rem] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 px-6 text-center dark:border-slate-700">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">No consultation selected</h2>
               <p className="mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">Choose a consultation from the list, or send a new request to the clinic care team.</p>
-              <button type="button" onClick={openRequest} className="btn-primary mt-5">Request consultation</button>
+              {patientMode ? <Link className="btn-primary mt-5" to="/my/scheduling">Choose a consultation schedule</Link>
+                : <button type="button" onClick={openRequest} className="btn-primary mt-5">Request consultation</button>}
             </div>
           ) : detailQuery.isLoading ? (
             <div className="flex min-h-[32rem] items-center justify-center"><div className="loading-spinner h-9 w-9" /></div>

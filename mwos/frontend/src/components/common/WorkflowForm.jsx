@@ -12,10 +12,11 @@ export function WorkflowError({ error }) {
  if(!error) return null
  return <div role="alert" className="alert-critical mb-4"><div><p>{messageFor(error)}</p>{['STEP_UP_REQUIRED','STEP_UP_PURPOSE_MISMATCH','PROFESSIONAL_CREDENTIAL_REQUIRED'].includes(error.response?.data?.code) && <Link className="underline" to="/settings">Open account verification</Link>}</div></div>
 }
-export function WorkflowForm({ title, fields, initial={}, onSave, pending, error, submitLabel='Save record', onCancel }) {
+export function WorkflowForm({ title, fields, initial={}, onSave, pending, error, submitLabel='Save record', onCancel, children }) {
  const [form,setForm]=useState(initial)
  return <form className="card space-y-4" onSubmit={e=>{e.preventDefault();onSave(form)}}>
   <h2 className="section-title">{title}</h2><WorkflowError error={error}/>
+  {children}
   <div className="grid gap-4 md:grid-cols-2">{fields.map(field=>{
    const [name,label,type='text',options]=field
    const common={id:`${title}-${name}`,name,value:form[name]??'',onChange:e=>setForm({...form,[name]:e.target.type==='checkbox'?e.target.checked:e.target.value}),className:'input',required:field.required===true,disabled:pending}

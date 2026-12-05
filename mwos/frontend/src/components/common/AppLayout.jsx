@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { useThemeStore } from '../../store/themeStore'
@@ -19,7 +19,7 @@ const staffNav = [
   { to: '/medical-records', icon: 'records', label: 'Medical Records' },
   { to: '/telehealth', icon: 'video', label: 'Telehealth' },
   { to: '/messages', icon: 'messages', label: 'Messages' },
-  { to: '/emergency-map', icon: 'emergency', label: 'Emergency Map' },
+  { to: '/patient-routing', icon: 'emergency', label: 'Patient Routing' },
   { to: '/inventory', icon: 'inventory', label: 'Inventory' },
   { to: '/health-education', icon: 'education', label: 'Health Education' },
   { to: '/reports-analytics', icon: 'reports', label: 'Reports / Analytics' },
@@ -43,7 +43,7 @@ const patientNav = [
 ]
 
 const staffNavSections = [
-  { title: 'Overview', items: [...staffNav.slice(0, 2), { to: '/patient-flow', icon: 'patients', label: 'Patient Check-in & Progress' }] },
+  { title: 'Overview', items: [...staffNav.slice(0, 2), { to: '/patient-flow', icon: 'patients', label: 'Walk-in & Patient Progress' }] },
   { title: 'Appointments', items: [staffNav[2],{to:'/scheduling',icon:'calendar',label:'Doctor schedules & approvals'}] },
   { title: 'Clinical Monitoring', items: staffNav.slice(3, 8) },
   { title: 'Communication', items: staffNav.slice(8, 11) },
@@ -66,8 +66,24 @@ export default function AppLayout({ patient = false }) {
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
+  const menuButton = useRef(null)
+  const moduleNavigation = useRef(null)
+  const isSuperAdmin = user?.role === 'admin' && user.isSuperAdmin === true
+  const roleLabel = isSuperAdmin ? 'Super Admin' : user?.role
   const maternal = hasMaternalCare(user || {})
   const needsProfessionalCredential = !patient && ['doctor', 'nurse', 'midwife'].includes(user?.role) && user?.staffProfile?.isVerified === false
+
+  useEffect(() => {
+    if (!sidebarOpen || !menuButton.current?.offsetParent) return undefined
+    const navigation = moduleNavigation.current
+    const focusNavigation = () => navigation?.focus({ preventScroll: true })
+    if (navigation && getComputedStyle(navigation).visibility === 'visible') {
+      focusNavigation()
+      return undefined
+    }
+    const focusAfterOpening = window.setTimeout(focusNavigation, 220)
+    return () => window.clearTimeout(focusAfterOpening)
+  }, [sidebarOpen])
 
   const handleLogout = async () => {
     setLoggingOut(true)
@@ -82,7 +98,7 @@ export default function AppLayout({ patient = false }) {
           ? { to: '/my/vitals', icon: 'health', label: 'Clinic Readings' } : item) }))
     : [
         ...staffNavSections,
-        ...(user?.isSuperAdmin === true ? [{ title: 'Super Admin', items: adminNav }] : []),
+        ...(isSuperAdmin ? [{ title: 'Administration', items: adminNav }] : []),
       ].map((section) => ({ ...section, items: section.items.filter((item) => !item.roles || item.roles.includes(user?.role)) }))
 
   const currentPage = (() => {
@@ -99,7 +115,7 @@ export default function AppLayout({ patient = false }) {
           ['/my/messages', ['Messages', 'Secure clinic communication with timestamps and care history.']],
           ['/my/notifications', ['Notifications', 'Review unread reminders and clinic updates.']],
           ['/my/health-tips', ['Health Tips', 'Browse clinic-approved pregnancy, postnatal, newborn, and family-care education.']],
-          ['/my/emergency', ['Emergency', 'Quick access to urgent clinic and barangay support.']],
+          ['/my/patient-routing', ['Patient Routing', 'Share an estimated time of arrival with the clinic.']],
           ['/my/profile', ['Profile', 'Your personal details, clinic IDs, documents, and care information.']],
           ['/my/settings', ['Settings', 'Sign-in, contact and recovery, appearance, and account security.']],
         ]
@@ -114,7 +130,7 @@ export default function AppLayout({ patient = false }) {
           ['/medical-records', ['Medical Records', 'Review examinations, labs, ultrasound, prescriptions, and document status.']],
           ['/telehealth', ['Telehealth', 'Manage consultation requests, provider acceptance, session notes, and follow-up guidance.']],
           ['/messages', ['Messages', 'Coordinate patient-to-clinic, provider, and staff communication.']],
-          ['/emergency-map', ['Emergency Live Map', 'View consent-based emergency location shares for clinic, barangay, ambulance, and referral coordination.']],
+          ['/patient-routing', ['Patient Routing', 'View arrival estimates and mark patients as arrived.']],
           ['/inventory', ['Inventory', 'Manage medicine/product images, usage guidance, stock, reorder, and expiry status.']],
           ['/health-education', ['Health Education', 'Publish pregnancy, postnatal, newborn, nutrition, and family-planning videos or images.']],
           ['/reports-analytics', ['Reports / Analytics', 'Review clinic metrics, maternal indicators, and export-ready summaries.']],
@@ -138,13 +154,15 @@ export default function AppLayout({ patient = false }) {
     '/telehealth',
     '/my/messages',
     '/my/telehealth',
+    '/patient-routing',
+    '/my/patient-routing',
   ].includes(location.pathname)
 
   const quickActions = patient
     ? [
         { to: '/my/appointments', icon: 'calendar', label: 'Appointments' },
         { to: '/my/messages', icon: 'messages', label: 'Message clinic' },
-        { to: '/my/emergency', icon: 'emergency', label: 'Emergency' },
+        { to: '/my/patient-routing', icon: 'emergency', label: 'Patient Routing' },
       ]
     : [
         { to: '/patients', icon: 'users', label: 'New patient' },
@@ -163,24 +181,30 @@ export default function AppLayout({ patient = false }) {
     <AssistantSession key={user?.id} patient={patient}>
     <div className="futuristic-shell flex h-screen bg-[#fff8fb] dark:bg-slate-950 overflow-hidden">
       {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/40 z-20 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div aria-hidden="true" className="fixed inset-0 bg-black/40 z-20 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
       <aside
         id="app-sidebar"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && sidebarOpen && menuButton.current?.offsetParent) {
+            setSidebarOpen(false)
+            menuButton.current?.focus()
+          }
+        }}
         className={`
-        fixed lg:static inset-y-0 left-0 z-30 w-72 shrink-0 flex flex-col bg-white dark:bg-slate-900
+        fixed bottom-0 left-0 top-[var(--workspace-toolbar-height)] z-30 flex w-72 max-w-[calc(100%_-_2rem)] shrink-0 flex-col bg-white lg:static dark:bg-slate-900
         border-r border-gray-200 dark:border-slate-800 transform transition-transform duration-200
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        ${sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0'}
       `}
       >
         <div
-          className="shrink-0 border-b border-rose-100 bg-white px-5 py-5 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50"
+          className="hidden shrink-0 border-b border-rose-100 bg-white px-5 py-5 text-slate-900 lg:block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50"
         >
           <BrandMark compact sublabel={patient ? 'Patient experience' : 'Birthing home operations'} />
         </div>
 
-        <nav aria-label={patient ? 'Patient modules' : 'Clinic modules'} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <nav aria-label={patient ? 'Patient modules' : 'Clinic modules'} ref={moduleNavigation} tabIndex={-1} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {navSections.map((section) => (
             <details key={section.title} className="space-y-2" open={section.items.some(item=>location.pathname.startsWith(item.to)) || ['Overview','Care Overview'].includes(section.title)}>
               <summary className="cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -199,7 +223,7 @@ export default function AppLayout({ patient = false }) {
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-slate-800">
                       <AppIcon name={link.icon} />
                     </span>
-                    <span>{link.label}</span>
+                  <span>{link.label}</span>
                   </NavLink>
                 ))}
               </div>
@@ -220,11 +244,11 @@ export default function AppLayout({ patient = false }) {
               )}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 dark:text-slate-100 truncate">
+              <p className="break-words text-sm font-semibold text-gray-900 dark:text-slate-100">
                 {user?.firstName} {user?.lastName}
               </p>
                 <p className="text-xs text-gray-500 dark:text-slate-400 capitalize">
-                  {user?.role} / {appearance.accent} / {appearance.theme}
+                  {roleLabel} / {appearance.accent} / {appearance.theme}
                 </p>
               </div>
             </div>
@@ -250,11 +274,11 @@ export default function AppLayout({ patient = false }) {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header aria-label="Workspace controls" className="relative z-40 flex shrink-0 items-center gap-2 border-b border-rose-100 bg-white px-3 py-2 sm:gap-3 sm:px-5 lg:px-6 dark:border-slate-800 dark:bg-slate-900">
-          <button type="button" aria-label="Menu" aria-controls="app-sidebar" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((open) => !open)} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-2 hover:bg-gray-100 lg:hidden dark:hover:bg-slate-800">
+          <button ref={menuButton} type="button" aria-label="Menu" aria-controls="app-sidebar" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((open) => !open)} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg px-2 hover:bg-gray-100 lg:hidden dark:hover:bg-slate-800">
             <AppIcon name="menu" />
             <span className="hidden sm:inline">Menu</span>
           </button>
-          <div className="min-w-0 lg:hidden">
+          <div className="flex min-w-0 lg:hidden">
             <BrandMark compact sublabel={patient ? 'Patient experience' : 'Clinic workspace'} />
           </div>
           <div className="ml-auto shrink-0">
@@ -271,7 +295,7 @@ export default function AppLayout({ patient = false }) {
                   <p className="section-kicker">{patient ? 'Patient Portal' : 'Maternal Workspace'}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-3">
                     <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{currentPage.title}</h1>
-                    <span className="badge badge-gray">{user?.role || 'guest'}</span>
+                    <span className="badge badge-gray">{roleLabel || 'guest'}</span>
                   </div>
                   <p className="mt-1 max-w-3xl text-sm text-slate-500 dark:text-slate-400">{currentPage.description}</p>
                 </div>

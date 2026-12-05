@@ -26,6 +26,12 @@ const ADMISSION_CANDIDATES = `
     AND (delivery.labor_started_at IS NULL OR delivery.labor_started_at <= NOW())
 `;
 
+const ACTIVE_ADMISSIONS = `
+  SELECT patient_id, MIN(admitted_at) AS admitted_at,
+    (ARRAY_AGG(stage ORDER BY source_priority, admitted_at DESC, stage))[1] AS stage
+  FROM candidates GROUP BY patient_id
+`;
+
 const ASSIGNMENT_RESULT = `id, patient_id, assigned_to, title, description, ward_category AS category,
   due_date::text AS due_date, TO_CHAR(ward_due_time, 'HH24:MI') AS due_time, status, completed_at`;
 
@@ -34,12 +40,7 @@ async function getWard(req, res, next) {
     const wardDate = date(req.query.date ?? manilaDateKey(), 'Ward date');
     const [admissions, tasks, staff] = await Promise.all([
       query(`
-        WITH candidates AS (${ADMISSION_CANDIDATES}),
-        admitted AS (
-          SELECT patient_id, MIN(admitted_at) AS admitted_at,
-            (ARRAY_AGG(stage ORDER BY source_priority, admitted_at DESC, stage))[1] AS stage
-          FROM candidates GROUP BY patient_id
-        )
+        WITH candidates AS (${ADMISSION_CANDIDATES}), admitted AS (${ACTIVE_ADMISSIONS})
         SELECT (ROW_NUMBER() OVER (ORDER BY admitted.admitted_at, patient.id))::int AS number,
           patient.id AS patient_id, patient.patient_code,
           CONCAT_WS(' ', patient.first_name, patient.last_name, patient.suffix) AS patient_name,
@@ -70,6 +71,65 @@ async function getWard(req, res, next) {
     ]);
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, data: { date: wardDate, admissions: admissions.rows, tasks: tasks.rows, staff: staff.rows } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getWardDisplay(req, res, next) {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const showNames = choice(req.query.names ?? 'hidden', 'display mode', ['hidden', 'shown']) === 'shown';
+    const today = manilaDateKey();
+    const result = await query(`
+      WITH candidates AS (${ADMISSION_CANDIDATES}), admitted AS (${ACTIVE_ADMISSIONS}),
+      appointments_today AS (
+        SELECT DISTINCT ON (a.patient_id) a.patient_id, a.id, a.scheduled_time
+        FROM appointments a
+        WHERE a.appointment_type = 'delivery' AND a.scheduled_date = $1
+          AND a.status IN ('scheduled', 'confirmed')
+          AND NOT EXISTS (SELECT 1 FROM admitted WHERE patient_id = a.patient_id)
+        ORDER BY a.patient_id, a.scheduled_time NULLS LAST, a.id
+      ),
+      entries AS (
+        SELECT patient_id, patient_id AS row_key, 'admissions' AS section,
+          'Admitted' AS action, admitted_at AT TIME ZONE 'Asia/Manila' AS scheduled_at,
+          TRUE AS show_time
+        FROM admitted
+        UNION ALL
+        SELECT patient_id, id, 'appointments', 'Delivery appointment',
+          $1::date + scheduled_time, scheduled_time IS NOT NULL
+        FROM appointments_today
+        UNION ALL
+        SELECT task.patient_id, task.id, 'assistance',
+          CASE task.ward_category
+            WHEN 'meal' THEN 'Meal assistance'
+            WHEN 'medication' THEN 'Medication assistance'
+            WHEN 'operations' THEN 'Ward support'
+          END,
+          task.due_date + COALESCE(task.ward_due_time, TIME '23:59:59'),
+          task.ward_due_time IS NOT NULL
+        FROM care_tasks task
+        JOIN admitted ON admitted.patient_id = task.patient_id
+        WHERE task.ward_category IS NOT NULL AND task.due_date <= $1
+          AND task.status IN ('open', 'in_progress')
+      )
+      SELECT entries.section, entries.action,
+        CASE WHEN $2::boolean
+          THEN CONCAT_WS(' ', patient.first_name, patient.last_name, patient.suffix)
+          ELSE CONCAT_WS(' · ',
+            NULLIF(CONCAT(LEFT(patient.first_name, 1), LEFT(patient.last_name, 1)), ''),
+            NULLIF(TRIM(LEADING '-' FROM RIGHT(patient.patient_code, 4)), ''))
+        END AS patient_label,
+        entries.scheduled_at::date::text AS due_date,
+        CASE WHEN entries.show_time THEN TO_CHAR(entries.scheduled_at, 'HH24:MI') END AS time
+      FROM entries
+      JOIN patients patient ON patient.id = entries.patient_id AND patient.is_active
+      ORDER BY entries.section, entries.scheduled_at NULLS LAST, entries.row_key
+    `, [today, showNames]);
+    const data = { date: today, appointments: [], admissions: [], assistance: [] };
+    for (const { section, ...row } of result.rows) data[section].push(row);
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
@@ -151,4 +211,4 @@ async function completeWardTask(req, res, next) {
   }
 }
 
-module.exports = { WARD_STAFF, getWard, createWardTask, completeWardTask };
+module.exports = { WARD_STAFF, getWard, getWardDisplay, createWardTask, completeWardTask };

@@ -21,12 +21,13 @@ const futureSchedule = (value, now = new Date()) => {
   return startAt;
 };
 
+// node-postgres parses DATE at local midnight; preserve its calendar fields.
+const appointmentDateValue = (date) => date instanceof Date
+  ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  : String(date || '');
+
 const appointmentStartAt = (date, time) => {
-  // node-postgres parses DATE at local midnight; preserve its calendar fields
-  // before applying the clinic timezone instead of shifting through UTC.
-  const dateValue = date instanceof Date
-    ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-    : String(date || '');
+  const dateValue = appointmentDateValue(date);
   const timeValue = String(time || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue) || !/^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?$/.test(timeValue)) throw invalidInput('Use a valid appointment date and time.');
   return parseSchedule(`${dateValue}T${timeValue.slice(0, 8)}+08:00`);
@@ -37,9 +38,9 @@ const appointmentStartAt = (date, time) => {
 // both pass a conflict check against an uncommitted booking in the other table.
 const lockScheduling = (client) => client.query('SELECT pg_advisory_xact_lock(1297567571, 1)');
 
-const findSchedulingConflicts = async (client, { clinicianId, patientId, startAt, durationMinutes = 30, excludeTeleconsultId = null, excludeAppointmentId = null }) => {
-  const start = parseSchedule(startAt instanceof Date ? startAt.toISOString() : startAt);
-  const duration = parseDuration(durationMinutes);
+const getSchedulingBookings = async (client, {
+  clinicianId, patientId, startAt, endAt, excludeTeleconsultId = null, excludeAppointmentId = null,
+}) => {
   const result = await client.query(
     `WITH scheduling_bookings AS (
        SELECT 'teleconsult'::text AS kind, start_at,
@@ -58,12 +59,18 @@ const findSchedulingConflicts = async (client, { clinicianId, patientId, startAt
          AND (assigned_to = $1::uuid OR patient_id = $2::uuid)
      )
      SELECT kind, start_at AS "startAt", end_at AS "endAt" FROM scheduling_bookings
-     WHERE start_at < $3::timestamptz + make_interval(mins => $4::int)
+     WHERE start_at < $4::timestamptz
        AND end_at > $3::timestamptz
      ORDER BY start_at ASC LIMIT 100`,
-    [clinicianId || null, patientId || null, start, duration, excludeTeleconsultId, excludeAppointmentId]
+    [clinicianId || null, patientId || null, startAt, endAt, excludeTeleconsultId, excludeAppointmentId]
   );
   return result.rows.map((row) => ({ kind: row.kind, startAt: new Date(row.startAt).toISOString(), endAt: new Date(row.endAt).toISOString() }));
+};
+
+const findSchedulingConflicts = (client, { startAt, durationMinutes = 30, ...booking }) => {
+  const start = parseSchedule(startAt instanceof Date ? startAt.toISOString() : startAt);
+  const end = new Date(Date.parse(start) + parseDuration(durationMinutes) * 60_000).toISOString();
+  return getSchedulingBookings(client, { ...booking, startAt: start, endAt: end });
 };
 
 const assertSchedulingAvailable = async (client, slot) => {
@@ -73,4 +80,23 @@ const assertSchedulingAvailable = async (client, slot) => {
 
 const sendSchedulingConflict = (res, error) => res.status(409).json({ success: false, code: 'SCHEDULE_CONFLICT', message: error.message, conflicts: error.conflicts });
 
-module.exports = { parseSchedule, parseDuration, futureSchedule, appointmentStartAt, lockScheduling, findSchedulingConflicts, assertSchedulingAvailable, sendSchedulingConflict };
+async function recordAppointmentTransition(client, { user, requestId }, previous, appointment) {
+  const state = (row) => ({
+    status: row.status,
+    scheduledDate: appointmentDateValue(row.scheduled_date),
+    scheduledTime: row.scheduled_time,
+    assignedTo: row.assigned_to || null,
+  });
+  const before = state(previous);
+  const after = state(appointment);
+  if (before.status === after.status && before.scheduledDate === after.scheduledDate && before.scheduledTime === after.scheduledTime && before.assignedTo === after.assignedTo) return false;
+
+  await client.query(
+    `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, old_values, new_values, request_id)
+     VALUES ($1, 'APPOINTMENT_TRANSITION', 'appointments', $2, $3, $4, $5)`,
+    [user.id, appointment.id, before, after, requestId || null]
+  );
+  return true;
+}
+
+module.exports = { parseSchedule, parseDuration, futureSchedule, appointmentDateValue, appointmentStartAt, lockScheduling, getSchedulingBookings, findSchedulingConflicts, assertSchedulingAvailable, sendSchedulingConflict, recordAppointmentTransition };

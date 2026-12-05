@@ -1,17 +1,17 @@
-.download-page { background: #fbf6f3; color: #302a2c; min-height: 100vh; font-family: 'Manrope', sans-serif; padding: 0 40px 64px; }
+.download-page { --download-muted: #5e4c54; background: #fbf6f3; color: #302a2c; min-height: 100vh; font-family: 'Manrope', sans-serif; padding: 0 40px 64px; }
 .download-page * { box-sizing: border-box; }
 .download-shell { max-width: 1240px; margin: auto; }
 .download-page a { text-decoration: none; }
 .download-page :is(a,button,input,textarea):focus-visible { outline: 3px solid #aa647d; outline-offset: 4px; }
 .download-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 25px 0; border-bottom: 1px solid #e7dcd7; }
 .download-header .brand-mark-label { color: #302a2c; }
-.download-header .brand-mark-sublabel { font-size: 9px; letter-spacing: .14em; }
-.download-back { color: #75676a; font-size: 12px; display: flex; gap: 10px; align-items: center; }
+.download-header .brand-mark-sublabel { color: var(--download-muted); }
+.download-back { color: var(--download-muted); font-size: 14px; display: flex; gap: 10px; align-items: center; min-height: 44px; white-space: nowrap; }
 .download-hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 80px; padding: 65px 0; align-items: center; }
 .download-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .19em; color: #85425a; line-height: 1.8; }
 .download-intro h1 { font-family: 'Fraunces', Georgia, serif; font-size: clamp(42px, 4.6vw, 64px); font-weight: 500; line-height: 1.12; letter-spacing: -.035em; margin: 18px 0 22px; }
 .download-intro h1 em { color: #85425a; font-weight: 400; }
-.download-description { color: #74696b; font-size: 14px; line-height: 1.9; max-width: 420px; }
+.download-description { color: var(--download-muted); font-size: 15px; line-height: 1.8; max-width: 420px; }
 .download-text-link { display: inline-flex; gap: 30px; margin-top: 26px; color: #85425a; font-size: 12px; font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid #c6a2ae; }
 .download-web-panel { padding: 30px 34px; background: #73364d; border-radius: 18px; color: #fff7f5; position: relative; overflow: hidden; box-shadow: 0 18px 40px #73364d1c; }
 .download-web-panel::before { content: ''; position: absolute; width: 250px; height: 250px; border: 1px solid #ffffff12; border-radius: 50%; right: -130px; top: 30px; pointer-events: none; }
@@ -29,16 +29,16 @@
 .download-platform-section { border-top: 1px solid #e7dcd7; padding-top: 36px; scroll-margin-top: 25px; }
 .download-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 30px; margin-bottom: 26px; }
 .download-section-heading h2, .download-feedback-heading h2 { font-family: 'Fraunces', Georgia, serif; font-size: 30px; font-weight: 400; line-height: 1.3; margin-top: 8px; }
-.download-section-heading > p { color: #786b6f; font-size: 11px; line-height: 1.9; max-width: 320px; }
+.download-section-heading > p { color: var(--download-muted); font-size: 14px; line-height: 1.8; max-width: 320px; }
 .download-platform-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .download-platform-card { background: #fffdfb; border: 1px solid #e6d9d3; padding: 24px; border-radius: 12px; display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 25px; transition: border-color .2s, box-shadow .2s; }
 .download-platform-card:hover, .download-platform-card:target { border-color: #b07e8e; box-shadow: 0 8px 22px #73364d0b; }
 .download-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
 .download-logo { width: 52px; height: 52px; display: grid; place-items: center; background: #f2eeeb; border-radius: 14px; }
 .download-logo-windows { background: #eaf3fa; }.download-logo-android { background: #edf4e9; }
-.download-platform-card .download-eyebrow { font-size: 8px; color: #89767d; }
+.download-platform-card .download-eyebrow { font-size: 13px; color: var(--download-muted); }
 .download-platform-card h3 { font-family: 'Fraunces', Georgia, serif; font-size: 27px; font-weight: 400; margin: 5px 0 12px; }
-.download-card-description { font-size: 11px; color: #7b6f73; line-height: 1.85; margin-bottom: 24px; }
+.download-card-description { font-size: 14px; color: var(--download-muted); line-height: 1.75; margin-bottom: 24px; }
 .download-card-bottom { margin-top: auto; }
 .download-release { display: flex; align-items: center; gap: 6px; font-size: 9px; color: #7c706c; padding-bottom: 18px; }
 .download-release i { width: 5px; height: 5px; background: #b29b81; border-radius: 50%; }
@@ -49,14 +49,13 @@
 .download-feedback-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }.download-feedback-panel { background: #fffdfb; padding: 30px; border: 1px solid #e6d9d3; border-radius: 12px; }.download-feedback-panel h2 { font-family: 'Fraunces', Georgia, serif; font-size: 25px; font-weight: 400; }
 .download-feedback-panel article { background: #faf5f2; border-color: #eee3df; border-radius: 10px; }.download-feedback-panel .input { background: #fff; }.download-feedback-panel .label { color: #67555d; }
 @media (max-width: 1050px) { .download-hero { gap: 40px; }.download-card-description { min-height: 42px; } }
-@media (max-width: 640px) { .download-page { padding: 0 20px 36px; }.download-header { padding: 18px 0; }.download-header .brand-mark-sublabel { max-width: 170px; font-size: 7px; }.download-header .brand-mark-label { font-size: 19px; }.download-back span { display: none; }.download-hero { grid-template-columns: 1fr; padding: 36px 0; gap: 30px; }.download-intro h1 { font-size: 44px; }.download-description { font-size: 13px; }.download-web-panel { padding: 26px; }.download-section-heading { display: block; }.download-section-heading > p { margin-top: 14px; }.download-section-heading h2 { font-size: 28px; }.download-platform-grid { gap: 12px; }.download-platform-card { padding: 18px 15px; }.download-platform-card h3 { font-size: 25px; }.download-card-description { font-size: 11px; }.download-card-top { margin-bottom: 20px; }.download-note { flex-wrap: wrap; padding: 16px; }.download-note p { flex-basis: 80%; }.download-note a { margin-left: 29px; }.download-feedback-grid { grid-template-columns: 1fr; }.download-feedback-panel { padding: 22px; }.download-feedback-heading { margin-top: 44px; } }
+@media (max-width: 640px) { .download-page { padding: 0 20px 36px; }.download-header { padding: 18px 0; gap: 8px; }.download-header .brand-mark-shell { width: 3.75rem; }.download-header .brand-mark-sublabel { font-size: 0.75rem; }.download-header .brand-mark-label { font-size: 1.3rem; }.download-back { min-width: 44px; justify-content: center; }.download-back span { display: none; }.download-hero { grid-template-columns: 1fr; padding: 36px 0; gap: 30px; }.download-intro h1 { font-size: clamp(34px, 11vw, 44px); }.download-web-panel { padding: 26px; }.download-section-heading { display: block; }.download-section-heading > p { margin-top: 14px; }.download-section-heading h2 { font-size: 28px; }.download-platform-grid { gap: 12px; }.download-platform-card { padding: 18px 15px; }.download-platform-card h3 { font-size: 25px; }.download-card-top { margin-bottom: 20px; }.download-note { flex-wrap: wrap; padding: 16px; }.download-note p { flex-basis: 80%; }.download-note a { margin-left: 29px; }.download-feedback-grid { grid-template-columns: 1fr; }.download-feedback-panel { padding: 22px; }.download-feedback-heading { margin-top: 44px; } }
 @media (prefers-reduced-motion: reduce) { .download-page * { transition: none; } }
 
 .download-platform-card[data-selected='true'] { border-color: #85425a; background: #fff6f9; box-shadow: inset 0 3px #85425a; }
-.download-release { color: #356648; font-size: 11px; }
+.download-release { color: #356648; font-size: 13px; }
 .download-release i { background: #438258; }
-.download-card-description { font-size: 13px; }
-.download-card-bottom a { font-size: 12px; min-height: 44px; margin-top: 7px; }
+.download-card-bottom a { font-size: 13px; min-height: 44px; margin-top: 7px; }
 .download-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 26px; padding: 36px; background: #fffdfb; border: 1px solid #d9bdc8; border-radius: 18px; }
 .download-setup-ready { display: inline-block; padding: 7px 11px; border-radius: 30px; font-size: 11px; font-weight: 700; color: #356648; background: #eef6ef; }
 .download-setup h2 { display: flex; align-items: center; gap: 12px; font-family: 'Fraunces', Georgia, serif; font-size: 30px; margin: 18px 0; scroll-margin-top: 30px; }

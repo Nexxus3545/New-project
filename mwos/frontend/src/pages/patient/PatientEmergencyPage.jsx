@@ -6,6 +6,7 @@ import api from '../../utils/api'
 import { useAuthStore } from '../../store/authStore'
 import { createTransportSubmission } from '../../utils/transportRequests'
 import TransportRequestReceipt from '../../components/patient/TransportRequestReceipt'
+import EmergencyHotlines from '../../components/common/EmergencyHotlines'
 
 const clinicQuery = 'TMC Copino Birthing Home and Medical Clinic Gajo Tiwi Albay'
 const emptyRequestForm = {
@@ -71,15 +72,13 @@ export default function PatientEmergencyPage() {
 
   const services = useMemo(() => {
     const communityBase = [patient?.barangay, patient?.city, patient?.province].filter(Boolean).join(' ')
-    const communityQuery = communityBase ? `${communityBase} barangay health station` : 'Barangay health station Tiwi Albay'
     const ambulanceQuery = communityBase ? `${communityBase} ambulance service` : 'Ambulance service Tiwi Albay'
     const referralQuery = communityBase ? `hospital near ${communityBase}` : 'Hospital near Tiwi Albay'
 
     const baseServices = [
       buildService('clinic', 'Clinic triage hub', 'Open the clinic location in Google Maps for rapid arrival and referral coordination.', clinicQuery, 'Open clinic route'),
-      buildService('barangay', 'Barangay healthcare service', 'Find the nearest barangay health station for immediate first response and local assistance.', communityQuery, 'Open barangay route'),
       buildService('ambulance', 'Emergency transport', 'Use the request form below, then open an ambulance-related map search for nearby transport options.', ambulanceQuery, 'Search ambulance route'),
-      buildService('hospital', 'Referral hospital', 'Locate the nearest hospital in case the clinic or barangay team advises direct hospital transfer.', referralQuery, 'Open hospital route'),
+      buildService('hospital', 'Referral hospital', 'Look up a hospital if the clinic or emergency responders advise a transfer.', referralQuery, 'Open hospital route'),
     ]
     if (!sharedLocation) return baseServices
 
@@ -92,7 +91,6 @@ export default function PatientEmergencyPage() {
   const [selectedService, setSelectedService] = useState('clinic')
 
   const activeService = services.find((item) => item.type === selectedService) || services[0]
-  const emergencyNumber = '911'
 
   const locationMutation = useMutation({
     mutationFn: (payload) => api.post('/emergency/location', payload).then((response) => response.data.data),
@@ -223,16 +221,12 @@ export default function PatientEmergencyPage() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Emergency Transport</h1>
-          <p className="page-sub">Request clinic or barangay support, open Google Maps routes, and escalate to emergency transport from one place.</p>
+          <p className="page-sub">Call Tiwi emergency services, open maps, or request transport coordination from the clinic.</p>
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="card border-red-100 bg-red-50">
-          <p className="text-xs uppercase tracking-[0.22em] text-red-500">Emergency call</p>
-          <p className="mt-3 text-3xl font-semibold text-slate-900">{emergencyNumber}</p>
-          <a href={`tel:${emergencyNumber}`} className="btn-danger btn-sm mt-4 justify-center">Call now</a>
-        </div>
+      <EmergencyHotlines transportFormId="request-transport" />
+      <div className="grid gap-4 md:grid-cols-2">
         <div className="card">
           <p className="text-xs uppercase tracking-[0.22em] text-slate-500">Saved address</p>
           <p className="mt-3 text-sm font-semibold text-slate-900">{originLabel || 'No saved patient address yet'}</p>
@@ -240,7 +234,7 @@ export default function PatientEmergencyPage() {
         </div>
         <div className="card">
           <p className="text-xs uppercase tracking-[0.22em] text-slate-500">Care team</p>
-          <p className="mt-3 text-sm font-semibold text-slate-900">Clinic and barangay escalation</p>
+          <p className="mt-3 text-sm font-semibold text-slate-900">Clinic transport and referral coordination</p>
           <Link to="/my/messages" className="btn-secondary btn-sm mt-4 justify-center">Open messages</Link>
         </div>
       </div>
@@ -272,6 +266,7 @@ export default function PatientEmergencyPage() {
                   key={service.type}
                   type="button"
                   onClick={() => setSelectedService(service.type)}
+                  aria-pressed={activeService.type === service.type}
                   className={`text-left rounded-2xl border px-4 py-4 transition-all ${selectedService === service.type ? 'border-[var(--accent)] bg-[var(--accent-ghost)] shadow-sm' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}`}
                 >
                   <div className="flex items-center justify-between gap-3">
@@ -291,7 +286,7 @@ export default function PatientEmergencyPage() {
             <div className="space-y-3 text-sm text-slate-600">
               <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">If there is heavy bleeding, loss of consciousness, seizure activity, or severe breathing difficulty, call <strong>911</strong> immediately before using the transport request form.</div>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">If possible, keep a companion nearby and prepare your ID, pregnancy booklet, and current medication list.</div>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">Use the barangay health station option if you need the nearest community-based first response while the clinic is coordinating next steps.</div>
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">Use the Tiwi service directory above to call the appropriate responder directly.</div>
             </div>
           </div>
         </div>
@@ -317,7 +312,8 @@ export default function PatientEmergencyPage() {
           </div>
 
           <form
-            className="card space-y-5"
+            id="request-transport"
+            className="card scroll-mt-24 space-y-5"
             aria-busy={emergencyMutation.isPending || checkingPreviousRequest}
             onSubmit={(event) => {
               event.preventDefault()
@@ -328,7 +324,7 @@ export default function PatientEmergencyPage() {
           >
             <div>
               <h3 className="section-title mb-1">Request emergency transport</h3>
-              <p className="text-sm text-slate-500">Send an urgent request to the clinic so they can coordinate ambulance, barangay assistance, or referral guidance.</p>
+              <p className="text-sm text-slate-600">Send your pickup details to the clinic for ambulance or referral coordination.</p>
             </div>
 
             {requestReceipt ? <div ref={receiptRef} tabIndex={-1} className="rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
@@ -349,7 +345,6 @@ export default function PatientEmergencyPage() {
                 <label className="label">Request type</label>
                 <select className="input" value={requestForm.requestType} onChange={(event) => setRequestForm((current) => ({ ...current, requestType: event.target.value }))}>
                   <option value="ambulance">Ambulance transport</option>
-                  <option value="barangay-assist">Barangay health assist</option>
                   <option value="clinic-callback">Urgent clinic callback</option>
                 </select>
               </div>

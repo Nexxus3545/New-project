@@ -1,4 +1,5 @@
 import { ReferralRecords } from '../components/common/CoordinationWorkflows'
+import EmergencyHotlines from '../components/common/EmergencyHotlines'
 import React, { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '../utils/api'
@@ -31,11 +32,10 @@ export default function EmergencyMapPage() {
 
   return (
     <div className="space-y-6">
-      <ReferralRecords />
       <div className="page-header">
         <div>
           <h1 className="page-title">Emergency Live Map</h1>
-          <p className="page-sub">Active patient GPS shares for clinic, ambulance, barangay, and referral coordination.</p>
+          <p className="page-sub">Active patient GPS shares for clinic, ambulance, and referral coordination.</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="badge badge-success">{isFetching ? 'Refreshing...' : 'Refreshes every 10s'}</span>
@@ -46,6 +46,8 @@ export default function EmergencyMapPage() {
       <div className="alert-critical">
         <span>Use this location only for authorized care coordination. A shared point is not a substitute for calling 911 or confirming the patient’s condition by phone.</span>
       </div>
+      <EmergencyHotlines />
+      <ReferralRecords />
 
       {error && <div className="alert-critical"><span>{error.response?.data?.message || 'Unable to load active emergency locations.'}</span></div>}
 

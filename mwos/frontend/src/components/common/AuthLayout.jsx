@@ -1,8 +1,9 @@
 import React from 'react'
-import { Outlet, Navigate, useLocation } from 'react-router-dom'
+import { Outlet, Navigate, useLocation, Link } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import BrandMark from './BrandMark'
 import { getPortalDestinationFromSearch } from '../../utils/portalNavigation'
+import { clinicContact } from '../../utils/clinicContact'
 
 const clinicPriorities = [
   { label: 'Coordinated care', value: 'Prenatal to postnatal follow-up' },
@@ -72,7 +73,7 @@ export default function AuthLayout() {
               <img src="/clinic/clinic-exterior.jpg" alt="TMC Copino Birthing Home and Medical Clinic building" />
               <figcaption>
                 <span>TMC Copino Birthing Home</span>
-                <strong>Gajo, Tiwi, Albay</strong>
+                <strong>{clinicContact.address}</strong>
               </figcaption>
             </figure>
 
@@ -81,8 +82,9 @@ export default function AuthLayout() {
             </div>
 
             <p className="auth-location">
-              TMC Copino Birthing Home and Medical Clinic - Gajo Tiwi, Albay
+              {clinicContact.name} · {clinicContact.address}
             </p>
+            <Link className="mx-auto mt-3 block w-fit text-sm font-semibold underline" to="/emergency-hotlines">Emergency hotlines</Link>
           </div>
         </main>
       </div>

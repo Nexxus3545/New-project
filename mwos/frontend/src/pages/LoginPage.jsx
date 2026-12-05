@@ -1,11 +1,11 @@
-﻿import React, { useState } from 'react'
+import React, { useState } from 'react'
 import { useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import api from '../utils/api'
 import useSignInProviders from '../hooks/useSignInProviders'
 import { GoogleProviderIcon } from '../components/common/AuthProviderIcons'
-import { getPortalDestinationFromSearch, getPortalIntent } from '../utils/portalNavigation'
+import { getPortalDestinationFromSearch, getPortalIntent, getStaffPatientRecordId } from '../utils/portalNavigation'
 import { getConsultationBillId } from '../utils/consultationBilling'
 
 const oauthErrors = {
@@ -28,6 +28,7 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const billingIntent = getConsultationBillId(location.search)
+  const patientRecordIntent = getStaffPatientRecordId(location.search)
   const [providerError, setProviderError] = useState('')
   const [providerNotice, setProviderNotice] = useState('')
   const { providers: providerStatus, note: providerNote } = useSignInProviders()
@@ -84,7 +85,9 @@ export default function LoginPage() {
         <p className="auth-kicker">Secure clinic access</p>
         <h2>Sign in to MWOS</h2>
         <p>
-          {billingIntent ? 'Sign in with your MWOS account to view the linked consultation bill.' : 'Use the account issued by TMC Copino to continue to your care information or clinic workspace.'}
+          {patientRecordIntent ? 'Sign in with your clinic staff account to open the selected patient record.' :
+            billingIntent ? 'Sign in with your MWOS account to view the linked consultation bill.' :
+              'Use the account issued by TMC Copino to continue to your care information or clinic workspace.'}
         </p>
       </div>
 

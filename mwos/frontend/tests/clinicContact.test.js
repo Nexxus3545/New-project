@@ -15,9 +15,12 @@ before(async () => {
 })
 after(async () => { await server?.close() })
 
-test('public clinic contact matches owner-confirmed hours, email and corrected complete phone number', () => {
-  assert.equal(clinicContact.phone.replace(/\s/g, ''), '09926821514')
-  assert.equal(clinicContact.phoneHref, 'tel:+639926821514')
+test('public clinic contact matches the supplied address and both clinic phone numbers', () => {
+  assert.equal(clinicContact.address, 'PI Gajo, Tiwi, Albay')
+  assert.deepEqual(clinicContact.phones, [
+    { number: '09064747935', href: 'tel:+639064747935' },
+    { number: '09102169083', href: 'tel:+639102169083' },
+  ])
   assert.equal(clinicContact.email, 'nexxus1122@gmail.com')
   assert.equal(clinicContact.days, 'Monday - Sunday')
   assert.equal(clinicContact.hours, 'Open 24 hours')
@@ -34,7 +37,8 @@ test('hours and contact render real action links without promising around-the-cl
   assert.match(html, /24 hours daily/)
   assert.match(html, /Opening hours are not a confirmed consultation slot/)
   assert.match(html, /Temporary contact details/)
-  assert.match(html, /href="tel:\+639926821514"/)
+  assert.match(html, /href="tel:\+639064747935"/)
+  assert.match(html, /href="tel:\+639102169083"/)
   assert.match(html, /href="mailto:nexxus1122@gmail.com"/)
   assert.match(html, /target="_blank" rel="noopener noreferrer"/)
   assert.match(html, /data-app-icon="externalLink"/)

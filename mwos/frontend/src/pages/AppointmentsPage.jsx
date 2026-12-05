@@ -1,11 +1,14 @@
-import { WorkflowForm, WorkflowError, required } from '../components/common/WorkflowForm'
-import React, { useMemo, useState } from 'react'
+import { WorkflowError } from '../components/common/WorkflowForm'
+import React, { useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../utils/api'
 import {Link} from 'react-router-dom'
 import CoverCard from '../components/common/CoverCard'
 import PatientSearchSelect from '../components/common/PatientSearchSelect'
+import { EditVisitEstimates, EstimatedAmount, rateFor, useVisitEstimates, VisitEstimate } from '../components/billing/VisitEstimate'
+import { useAuthStore } from '../store/authStore'
 import { clinicFacilities } from '../utils/clinicFacilities'
+import ProviderAvailabilityPicker, { clinicDateKey, providerAvailabilityKey } from '../components/common/ProviderAvailabilityPicker'
 
 const APPOINTMENT_TYPES = {
   prenatal: 'Prenatal',
@@ -26,13 +29,14 @@ const STATUS_TONE = {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const TODAY_KEY = new Date().toLocaleDateString('en-CA')
+const TODAY_KEY = clinicDateKey()
 
 const DEFAULT_FORM = {
   patientId: '',
+  assignedTo: '',
   appointmentType: 'consultation',
   scheduledDate: TODAY_KEY,
-  scheduledTime: '09:00',
+  scheduledTime: '',
   notes: '',
 }
 
@@ -58,11 +62,13 @@ const formatDateLabel = (value) => {
 const formatTimeLabel = (value) => (value ? value.slice(0, 5) : '--')
 
 export default function AppointmentsPage() {
+  const isAdmin = useAuthStore(state => state.user?.role === 'admin')
+  const estimates = useVisitEstimates()
   const qc = useQueryClient()
   const [reschedule, setReschedule] = useState(null)
   const [notice, setNotice] = useState('')
   const remind = useMutation({mutationFn:id=>api.post(`/appointments/${id}/remind`),onSuccess:r=>setNotice(r.data.message)})
-  const [showForm, setShowForm] = useState(false)
+  const bookingFormRef = useRef(null)
   const [calendarMonth, setCalendarMonth] = useState(() => new Date())
   const [selectedDateKey, setSelectedDateKey] = useState(TODAY_KEY)
   const [form, setForm] = useState(DEFAULT_FORM)
@@ -70,7 +76,7 @@ export default function AppointmentsPage() {
   const [error, setError] = useState('')
   const selectBookingPatient = (patientId, patient) => {
     setBookingPatient(patient ?? null)
-    setForm(current => ({ ...current, patientId }))
+    setForm(current => ({ ...current, patientId, scheduledTime: '' }))
   }
 
   const calendarRange = useMemo(() => {
@@ -100,16 +106,35 @@ export default function AppointmentsPage() {
     mutationFn: (body) => api.post('/appointments', body),
     onSuccess: () => {
       qc.invalidateQueries({queryKey:['appointments']})
-      setShowForm(false)
+      qc.invalidateQueries({ queryKey: providerAvailabilityKey })
+      setNotice('Appointment saved.')
       setForm(DEFAULT_FORM)
+      setBookingPatient(null)
       setError('')
     },
-    onError: (err) => setError(err.response?.data?.message || 'Failed to schedule appointment'),
+    onError: (err) => {
+      if (err.response?.status === 409) {
+        estimates.refetch()
+        qc.invalidateQueries({ queryKey: providerAvailabilityKey })
+        if (err.response.data?.code !== 'ESTIMATE_CHANGED') setForm(current => ({ ...current, scheduledTime: '' }))
+      }
+      setError(err.response?.data?.message || 'Failed to schedule appointment')
+    },
   })
 
   const updateMut = useMutation({
     mutationFn: ({ id, ...body }) => api.patch(`/appointments/${id}`, body),
-    onSuccess: () => { qc.invalidateQueries({queryKey:['appointments']});setReschedule(null) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['appointments'] })
+      qc.invalidateQueries({ queryKey: providerAvailabilityKey })
+      setReschedule(null)
+      setNotice('Appointment updated.')
+    },
+    onError: err => {
+      if (err.response?.status !== 409) return
+      qc.invalidateQueries({ queryKey: providerAvailabilityKey })
+      setReschedule(current => current && ({ ...current, scheduledTime: '' }))
+    },
   })
 
   const appointments = data || []
@@ -166,29 +191,40 @@ export default function AppointmentsPage() {
 
   const openForm = (dateKey = selectedDateKey) => {
     setError('')
-    setShowForm(true)
     setForm((current) => ({
       ...current,
-      scheduledDate: dateKey || TODAY_KEY,
+      scheduledDate: dateKey >= TODAY_KEY ? dateKey : TODAY_KEY,
+      scheduledTime: '',
     }))
+    bookingFormRef.current?.scrollIntoView({ block: 'start' })
+    bookingFormRef.current?.querySelector('input')?.focus({ preventScroll: true })
   }
 
   const closeForm = () => {
-    setShowForm(false)
     setError('')
+    setBookingPatient(null)
     setForm(DEFAULT_FORM)
   }
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    createMut.mutate(form)
+    if (form.patientId && form.assignedTo && form.scheduledTime && !createMut.isPending) {
+      createMut.mutate({ ...form, expectedEstimate: rateFor(estimates.data, form.appointmentType) })
+    }
   }
 
   const handleCellClick = (cellKey) => {
     setSelectedDateKey(cellKey)
-    if (showForm) {
-      setForm((current) => ({ ...current, scheduledDate: cellKey }))
-    }
+    if (cellKey >= TODAY_KEY) setForm(current => ({ ...current, scheduledDate: cellKey, scheduledTime: '' }))
+  }
+
+  const startReschedule = appointment => {
+    updateMut.reset()
+    setReschedule({
+      id: appointment.id, patientId: appointment.patient_id, assignedTo: appointment.assigned_to || '',
+      scheduledDate: toDateKey(appointment.scheduled_date) >= TODAY_KEY ? toDateKey(appointment.scheduled_date) : TODAY_KEY,
+      scheduledTime: '', notes: appointment.notes || '',
+    })
   }
 
   const moveMonth = (direction) => {
@@ -210,10 +246,26 @@ export default function AppointmentsPage() {
   return (
     <div className="space-y-6">
       <Link className="btn-primary" to="/scheduling">Doctor availability & consultation approvals</Link>
+      {isAdmin && <EditVisitEstimates labels={APPOINTMENT_TYPES} query={estimates} />}
       {listError && <div className="card" role="alert"><WorkflowError error={listError}/><button type="button" className="btn-secondary" onClick={()=>refetch()}>Reload appointments</button></div>}
       <WorkflowError error={updateMut.error || remind.error} />
       {notice && <p className="card" role="status">{notice}</p>}
-      {reschedule && <WorkflowForm key={reschedule.id} title="Review appointment schedule" fields={[required(['scheduledDate','Date','date']),required(['scheduledTime','Time (Philippine time)','time']),['notes','Clinic note','textarea']]} initial={{scheduledDate:toDateKey(reschedule.scheduled_date),scheduledTime:reschedule.scheduled_time.slice(0,5),notes:reschedule.notes||''}} onSave={f=>updateMut.mutate({...f,id:reschedule.id})} pending={updateMut.isPending} error={updateMut.error} onCancel={()=>setReschedule(null)}/>}
+      {reschedule && <form className="card space-y-4" aria-label="Review appointment schedule" onSubmit={event => {
+        event.preventDefault()
+        const { patientId, ...changes } = reschedule
+        if (changes.assignedTo && changes.scheduledTime && !updateMut.isPending) updateMut.mutate(changes)
+      }}>
+        <h2 className="section-title">Review appointment schedule</h2>
+        <ProviderAvailabilityPicker date={reschedule.scheduledDate} providerId={reschedule.assignedTo} time={reschedule.scheduledTime}
+          patientId={reschedule.patientId} excludeAppointmentId={reschedule.id} disabled={updateMut.isPending}
+          onChange={fields => setReschedule(current => ({ ...current, ...fields }))} />
+        <label className="block"><span className="label">Clinic note</span><textarea className="input" value={reschedule.notes}
+          onChange={event => setReschedule(current => ({ ...current, notes: event.target.value }))} maxLength={3000} /></label>
+        <div className="flex flex-wrap gap-3">
+          <button className="btn-primary" type="submit" disabled={updateMut.isPending || !reschedule.assignedTo || !reschedule.scheduledTime}>{updateMut.isPending ? 'Saving…' : 'Save schedule'}</button>
+          <button className="btn-secondary" type="button" disabled={updateMut.isPending} onClick={() => setReschedule(null)}>Cancel</button>
+        </div>
+      </form>}
 
       <div className="grid gap-6 xl:grid-cols-[1.02fr_0.98fr]">
         <div className="rounded-[32px] border border-white/80 bg-gradient-to-br from-[#fff6fb] via-white to-[#f4efff] p-6 shadow-[0_24px_60px_rgba(214,92,138,0.10)] backdrop-blur dark:border-slate-800 dark:bg-slate-950/70">
@@ -358,15 +410,18 @@ export default function AppointmentsPage() {
                         <p className="mt-1 text-xs text-slate-500">
                           {APPOINTMENT_TYPES[appointment.appointment_type] || appointment.appointment_type} - {formatDateLabel(appointment.scheduled_date)} {formatTimeLabel(appointment.scheduled_time)}
                         </p>
+                        {appointment.estimated_visit_fee != null && <p className="mt-1 text-sm">Booking estimate · <EstimatedAmount amount={appointment.estimated_visit_fee} /></p>}
                         <p className="mt-2 text-xs text-slate-500">{appointment.notes || 'No notes recorded.'}</p>
                       </div>
                       <span className={`badge ${STATUS_TONE[appointment.status] || 'badge-gray'}`}>{appointment.status}</span>
                     </div>
 
-                    {['scheduled','confirmed'].includes(appointment.status) ? (
+                    {appointment.availability_id ? (
+                      <Link to="/scheduling" className="btn-secondary btn-sm mt-4">Open consultation workflow</Link>
+                    ) : ['scheduled','confirmed'].includes(appointment.status) ? (
                       <div className="mt-4 flex flex-wrap gap-2">
                         {appointment.status === 'scheduled' && <button type="button" className="btn-primary btn-sm" disabled={updateMut.isPending} onClick={()=>updateMut.mutate({id:appointment.id,status:'confirmed'})}>Accept appointment</button>}
-                        <button type="button" className="btn-secondary btn-sm" onClick={()=>{updateMut.reset();setReschedule(appointment)}}>Reschedule</button>
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => startReschedule(appointment)}>Reschedule</button>
                         {appointment.status === 'confirmed' && <button type="button" className="btn-secondary btn-sm" disabled={remind.isPending} onClick={()=>remind.mutate(appointment.id)}>Add portal reminder</button>}
                         <button type="button" className="btn-secondary btn-sm" disabled={updateMut.isPending} onClick={()=>updateMut.mutate({id:appointment.id,status:'no_show'})}>Mark no-show</button>
                         <button
@@ -404,61 +459,23 @@ export default function AppointmentsPage() {
 
             {error ? <div className="alert-critical mt-4 text-sm">{error}</div> : null}
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form ref={bookingFormRef} onSubmit={handleSubmit} className="mt-5 scroll-mt-24 space-y-4">
               <PatientSearchSelect id="appointment-patient" label="Patient" value={form.patientId} selectedPatient={bookingPatient} onChange={selectBookingPatient} status="active" required />
 
-              <div className="grid gap-3 md:grid-cols-2">
-                <div>
-                  <label className="label">Type</label>
-                  <select
-                    value={form.appointmentType}
-                    onChange={(event) => setForm((current) => ({ ...current, appointmentType: event.target.value }))}
-                    className="input"
-                  >
-                    <option value="prenatal">Prenatal</option>
-                    <option value="postnatal">Postnatal</option>
-                    <option value="consultation">Consultation</option>
-                    <option value="delivery">Delivery</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label">Time</label>
-                  <input
-                    type="time"
-                    value={form.scheduledTime}
-                    onChange={(event) => setForm((current) => ({ ...current, scheduledTime: event.target.value }))}
-                    className="input"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2">
-                <div>
-                  <label className="label">Date</label>
-                  <input
-                    type="date"
-                    value={form.scheduledDate}
-                    onChange={(event) => {
-                      const nextDate = event.target.value
-                      setForm((current) => ({ ...current, scheduledDate: nextDate }))
-                      setSelectedDateKey(nextDate)
-                    }}
-                    className="input"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label">Quick day</label>
-                  <button
-                    type="button"
-                    onClick={() => openForm(selectedDateKey)}
-                    className="btn-secondary w-full justify-center"
-                  >
-                    Use selected day
-                  </button>
-                </div>
-              </div>
+              <label className="block">
+                <span className="label">Visit type</span>
+                <select value={form.appointmentType} className="input"
+                  onChange={event => setForm(current => ({ ...current, appointmentType: event.target.value }))}>
+                  {Object.entries(APPOINTMENT_TYPES).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+                </select>
+              </label>
+              <ProviderAvailabilityPicker date={form.scheduledDate} providerId={form.assignedTo} time={form.scheduledTime}
+                patientId={form.patientId || undefined} disabled={createMut.isPending}
+                onChange={fields => {
+                  setError('')
+                  if (fields.scheduledDate) setSelectedDateKey(fields.scheduledDate)
+                  setForm(current => ({ ...current, ...fields }))
+                }} />
 
               <div>
                 <label className="label">Notes</label>
@@ -470,8 +487,9 @@ export default function AppointmentsPage() {
                 />
               </div>
 
+              <VisitEstimate query={estimates} type={form.appointmentType} />
               <div className="flex gap-3 pt-2">
-                <button type="submit" disabled={createMut.isPending} className="btn-primary flex-1 justify-center">
+                <button type="submit" disabled={createMut.isPending || !estimates.data || !form.patientId || !form.assignedTo || !form.scheduledTime} className="btn-primary flex-1 justify-center">
                   {createMut.isPending ? 'Scheduling...' : 'Schedule'}
                 </button>
                 <button type="button" onClick={closeForm} className="btn-secondary">
@@ -515,79 +533,6 @@ export default function AppointmentsPage() {
         </div>
       </div>
 
-      {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-white shadow-2xl dark:bg-slate-950">
-            <div className="flex items-center justify-between border-b border-slate-200 p-5 dark:border-slate-800">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">Schedule Appointment</h2>
-                <p className="text-sm text-slate-500">Book a visit for the selected patient and day.</p>
-              </div>
-              <button onClick={closeForm} className="btn-ghost">
-                Close
-              </button>
-            </div>
-            <div className="p-5">
-              {error ? <div className="alert-critical mb-3 text-sm">{error}</div> : null}
-              <form onSubmit={handleSubmit} className="space-y-3">
-                <PatientSearchSelect id="appointment-modal-patient" label="Patient" value={form.patientId} selectedPatient={bookingPatient} onChange={selectBookingPatient} status="active" required />
-                <div>
-                  <label className="label">Type</label>
-                  <select
-                    value={form.appointmentType}
-                    onChange={(event) => setForm((current) => ({ ...current, appointmentType: event.target.value }))}
-                    className="input"
-                  >
-                    <option value="prenatal">Prenatal</option>
-                    <option value="postnatal">Postnatal</option>
-                    <option value="consultation">Consultation</option>
-                    <option value="delivery">Delivery</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="label">Date</label>
-                    <input
-                      type="date"
-                      value={form.scheduledDate}
-                      onChange={(event) => setForm((current) => ({ ...current, scheduledDate: event.target.value }))}
-                      className="input"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Time</label>
-                    <input
-                      type="time"
-                      value={form.scheduledTime}
-                      onChange={(event) => setForm((current) => ({ ...current, scheduledTime: event.target.value }))}
-                      className="input"
-                      required
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="label">Notes</label>
-                  <textarea
-                    value={form.notes}
-                    onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
-                    className="input"
-                    rows={3}
-                  />
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button type="submit" disabled={createMut.isPending} className="btn-primary flex-1 justify-center">
-                    {createMut.isPending ? 'Scheduling...' : 'Schedule'}
-                  </button>
-                  <button type="button" onClick={closeForm} className="btn-secondary">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

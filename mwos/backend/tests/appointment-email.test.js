@@ -3,6 +3,7 @@ const { test, beforeEach, after } = require('node:test');
 process.env.FRONTEND_URL = 'https://clinic.example.invalid';
 const database = require('../src/config/database');
 const mailer = require('../src/utils/mailer');
+const { providerId, visitFixtureQuery } = require('./fixtures/visitAvailability');
 const saved = { query: database.query, getClient: database.getClient, sendMail: mailer.sendMail, configured: mailer.isEmailConfigured };
 let held;
 let appointment;
@@ -25,9 +26,12 @@ const execute = async (sql, params = []) => {
   if (text.startsWith('SELECT id FROM patients')) return { rows: [{ id: '11111111-1111-4111-8111-111111111111' }] };
   if (text.startsWith('SELECT id FROM appointments')) return { rows: [] };
   if (text.startsWith('SELECT * FROM appointments')) return { rows: appointment ? [{ ...appointment }] : [] };
+  if (text.startsWith('SELECT amount FROM clinic_visit_estimates')) return { rows: [{ amount: '600.00' }] };
+  const availability = visitFixtureQuery(text);
+  if (availability) return availability;
   if (text.startsWith('INSERT INTO appointments')) {
     writes += 1;
-    appointment = { id: '22222222-2222-4222-8222-222222222222', patient_id: params[0], appointment_type: params[3], scheduled_date: params[4], scheduled_time: params[5], notes: params[6], status: 'scheduled', updated_at: new Date('2026-10-24T00:00:00Z') };
+    appointment = { id: '22222222-2222-4222-8222-222222222222', patient_id: params[0], assigned_to: params[2], appointment_type: params[3], scheduled_date: params[4], scheduled_time: params[5], notes: params[6], status: 'scheduled', updated_at: new Date('2026-10-24T00:00:00Z') };
     return { rows: [{ ...appointment }] };
   }
   if (text.startsWith('UPDATE appointments SET')) {
@@ -45,6 +49,11 @@ const execute = async (sql, params = []) => {
     events.set(event.id, event); return { rows: [{ id: event.id }] };
   }
   if (text.startsWith('INSERT INTO notifications')) { noticeCount += 1; return { rows: [{ id: `notice-${noticeCount}` }] }; }
+  if (text.startsWith('INSERT INTO audit_logs')) {
+    assert.equal(held, true);
+    assert.equal(committed, false);
+    return { rows: [] };
+  }
   if (text.startsWith('UPDATE notification_email_events SET notification_id')) return { rows: [] };
   if (text.startsWith('UPDATE notification_email_events SET delivery_status')) {
     if (text.includes("= 'sending'")) {
@@ -75,7 +84,7 @@ async function invoke(handler, body, role = 'patient') {
   assert.equal(held, false);
   return result;
 }
-const create = () => invoke(controller.create, { patientId: '11111111-1111-4111-8111-111111111111', appointmentType: 'prenatal', scheduledDate: '2099-12-01', scheduledTime: '09:00', notes: 'SECRET-CLINICAL-NOTE' });
+const create = () => invoke(controller.create, { patientId: '11111111-1111-4111-8111-111111111111', assignedTo: providerId, appointmentType: 'prenatal', scheduledDate: '2099-12-01', scheduledTime: '09:00', notes: 'SECRET-CLINICAL-NOTE' });
 
 test('appointment creation commits one notification and sends a private, minimal email afterward', async () => {
   const result = await create();

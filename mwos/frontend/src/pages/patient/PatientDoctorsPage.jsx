@@ -29,7 +29,7 @@ export default function PatientDoctorsPage() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Care team</h1>
-          <p className="page-sub">Browse clinic doctors and midwives. The clinic confirms provider availability after reviewing your request.</p>
+          <p className="page-sub">Browse the care team and open a provider’s profile to check posted appointment times.</p>
         </div>
       </div>
 

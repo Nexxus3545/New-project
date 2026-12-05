@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { useAuthStore } from './store/authStore'
 import { getPortalDestinationFromSearch } from './utils/portalNavigation'
 import LandingPage from './pages/LandingPage'
+import EmergencyHotlinesPage from './pages/EmergencyHotlinesPage'
 
 // Layouts
 import AppLayout from './components/common/AppLayout'
@@ -19,6 +20,7 @@ import OAuthCallback from './pages/OAuthCallback'
 
 // Staff pages
 import DashboardPage from './pages/DashboardPage'
+import WardDisplayPage from './pages/WardDisplayPage'
 import PatientsPage from './pages/PatientsPage'
 import PatientFlowPage from './pages/PatientFlowPage'
 import PatientDetailPage from './pages/PatientDetailPage'
@@ -57,6 +59,7 @@ import PatientCheckoutSuccessPage from './pages/patient/PatientCheckoutSuccessPa
 import PatientNotificationsPage from './pages/patient/PatientNotificationsPage'
 import PatientReportsPage from './pages/patient/PatientReportsPage'
 import PatientEmergencyPage from './pages/patient/PatientEmergencyPage'
+import PatientRoutingPage from './pages/PatientRoutingPage'
 
 const staffRoles = ['admin','doctor','midwife','nurse']
 const adminRoles = ['admin']
@@ -100,8 +103,10 @@ export default function App() {
         </Route>
 
         <Route path="/" element={<LandingPage />} />
+        <Route path="/emergency-hotlines" element={<EmergencyHotlinesPage />} />
         <Route path="/portal" element={<EntryRoute />} />
         <Route path="/download" element={<DownloadPage />} />
+        <Route path="/ward-display" element={<ProtectedRoute roles={staffRoles}><WardDisplayPage /></ProtectedRoute>} />
 
         {/* Staff portal */}
         <Route element={
@@ -139,6 +144,7 @@ export default function App() {
           <Route path="/notifications" element={<PatientNotificationsPage patient={false} />} />
           <Route path="/assistant" element={<Navigate to="/messages?view=support" replace />} />
           <Route path="/emergency-map" element={<EmergencyMapPage />} />
+          <Route path="/patient-routing" element={<PatientRoutingPage />} />
           <Route path="/account" element={<AccountCenterPage key="staff-profile" />} />
           <Route path="/settings" element={<AccountCenterPage key="staff-settings" section="settings" />} />
           <Route path="/compliance" element={
@@ -191,6 +197,7 @@ export default function App() {
           <Route path="/my/messages" element={<MessagesPage />} />
           <Route path="/my/assistant" element={<Navigate to="/my/messages?view=support" replace />} />
           <Route path="/my/emergency" element={<PatientEmergencyPage />} />
+          <Route path="/my/patient-routing" element={<PatientRoutingPage />} />
           <Route path="/my/profile" element={<AccountCenterPage key="patient-profile" />} />
           <Route path="/my/settings" element={<AccountCenterPage key="patient-settings" section="settings" />} />
         </Route>

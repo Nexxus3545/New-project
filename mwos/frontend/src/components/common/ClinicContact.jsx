@@ -23,7 +23,10 @@ export default function ClinicContact() {
       <div className="clinic-contact-details">
         <div className="clinic-contact-details-heading"><h3>Get in touch</h3><span>Temporary contact details</span></div>
         <address className="clinic-contact-methods">
-          <div><AppIcon name="phone" /><div><span className="clinic-contact-label">Phone</span><a href={clinicContact.phoneHref}>{clinicContact.phone}</a><p>Tap to call the clinic contact.</p></div></div>
+          <div><AppIcon name="phone" /><div>
+            <span className="clinic-contact-label">Clinic phone numbers</span>
+            <ul className="flex flex-wrap gap-x-5">{clinicContact.phones.map(({ number, href }) => <li key={number}><a href={href}>{number}</a></li>)}</ul>
+          </div></div>
           <div><AppIcon name="mail" /><div><span className="clinic-contact-label">Email</span><a href={`mailto:${clinicContact.email}`}>{clinicContact.email}</a><p>Temporary email for general inquiries.</p></div></div>
           <div><AppIcon name="messages" /><div><span className="clinic-contact-label">Facebook</span><a href={clinicContact.facebook} target="_blank" rel="noopener noreferrer">Visit the clinic Facebook page <AppIcon name="externalLink" /><span className="clinic-visually-hidden"> (opens in a new tab)</span></a><p>Ask about services and visit schedules.</p></div></div>
           <div><AppIcon name="emergency" /><div><span className="clinic-contact-label">Location</span><strong>{clinicContact.name}</strong><p>{clinicContact.address}</p><a className="clinic-contact-map" href={clinicContact.mapSearch} target="_blank" rel="noopener noreferrer">Find the clinic on Google Maps <AppIcon name="externalLink" /><span className="clinic-visually-hidden"> (opens in a new tab)</span></a></div></div>

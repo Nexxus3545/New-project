@@ -5,8 +5,7 @@ export default function BrandMark({ compact = false, label = 'TMC Copino', subla
   return (
     <div className={`brand-mark ${compact ? 'brand-mark-compact' : ''}`}>
       <div className="brand-mark-shell">
-        <div className="brand-mark-glow" />
-        <img src={logo} alt="TMC Copino logo" className="brand-mark-image" />
+        <img src={logo} alt="" width="500" height="500" className="brand-mark-image" />
       </div>
       <div className="brand-mark-copy">
         <p className="brand-mark-label">{label}</p>

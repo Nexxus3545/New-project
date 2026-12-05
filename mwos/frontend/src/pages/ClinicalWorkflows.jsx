@@ -18,7 +18,7 @@ function usePatient(fixed) {
  const showPicker = !fixed && !patientMode
  return {
   patientId: fixed || (patientMode ? ownPatientId : selected),
-  picker: showPicker ? <div className="card"><PatientSearchSelect id="workflow-patient" label="Patient" value={selected} onChange={setSelected} status="active" /></div> : null,
+  picker: showPicker ? <div className="card"><PatientSearchSelect id="workflow-patient" label="Patient" value={selected} onChange={(patientId) => setSelected(patientId)} status="active" /></div> : null,
   patientMode,
  }
 }
